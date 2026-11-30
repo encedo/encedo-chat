@@ -3,11 +3,11 @@
 # Runs on a version tag, and on demand. The matrix covers what people actually
 # install: both Linux architectures — arm64 matters because that is the machine
 # this is developed on, and GitHub gives public repositories arm64 Linux runners
-# at no cost — plus macOS and Windows on both architectures (x64, and ARM64
-# cross-compiled from the same runner), which are built but NOT signed. An
-# unsigned .dmg/.msi still installs past a warning; signing them costs an Apple
-# Developer subscription and a Windows certificate, so it is a decision to make
-# when there is someone to ship to, not a blocker for producing artifacts.
+# at no cost — plus macOS (Apple silicon) and Windows on both architectures
+# (x64, and ARM64 cross-compiled from the same runner). Windows is signed
+# through Azure Artifact Signing, macOS with a Developer ID and notarized; each
+# is switched on by repository variables, and without them the job builds the
+# same bundles unsigned rather than failing.
 name: Desktop
 
 on:
@@ -534,6 +534,58 @@ jobs:
           Set-Content -Path impl/src-tauri/tauri.sign.conf.json -Value $cfg -Encoding utf8
           Write-Host "signCommand -> $wrapper %1"
 
+      # macOS: Developer ID signature + notarization, switched on by the
+      # repository VARIABLE APPLE_SIGNING_IDENTITY ("Developer ID Application:
+      # <company> (<TEAMID>)"), like Windows above - an unconfigured repository
+      # builds unsigned exactly as before. With it set, everything else is
+      # required and its absence fails here, by name, not deep inside Tauri.
+      #
+      #   variables (identifiers, not secrets): APPLE_SIGNING_IDENTITY,
+      #     APPLE_API_ISSUER (App Store Connect issuer id), APPLE_API_KEY (key id)
+      #   secrets in the `release` environment: APPLE_CERTIFICATE (the .p12,
+      #     base64 on one line), APPLE_CERTIFICATE_PASSWORD, APPLE_API_KEY_P8
+      #     (the .p8 file's text)
+      #
+      # The variables go to GITHUB_ENV only from here, so on every other leg -
+      # and on an unconfigured macOS - Tauri sees no APPLE_* at all. An EMPTY
+      # APPLE_SIGNING_IDENTITY is not the same as none: Tauri would try to sign
+      # with it. Tauri does the rest itself: imports the .p12 into a throwaway
+      # keychain, signs with the Hardened Runtime and Entitlements.plist,
+      # notarizes with the API key and staples, before the .app.tar.gz for the
+      # updater is packed - so the update carries the stapled app too.
+      - name: Apple signing and notarization
+        if: runner.os == 'macOS' && vars.APPLE_SIGNING_IDENTITY != ''
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          KEY_ID: ${{ vars.APPLE_API_KEY }}
+        run: |
+          missing=""
+          [ -n "$CERT" ]      || missing="$missing APPLE_CERTIFICATE(secret)"
+          [ -n "$CERT_PASS" ] || missing="$missing APPLE_CERTIFICATE_PASSWORD(secret)"
+          [ -n "$P8" ]        || missing="$missing APPLE_API_KEY_P8(secret)"
+          [ -n "$ISSUER" ]    || missing="$missing APPLE_API_ISSUER(variable)"
+          [ -n "$KEY_ID" ]    || missing="$missing APPLE_API_KEY(variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::APPLE_SIGNING_IDENTITY is set but these are not:$missing"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s\n' "$P8" > "$key"
+          chmod 600 "$key"
+          {
+            echo "APPLE_CERTIFICATE=$CERT"
+            echo "APPLE_CERTIFICATE_PASSWORD=$CERT_PASS"
+            echo "APPLE_SIGNING_IDENTITY=$IDENTITY"
+            echo "APPLE_API_ISSUER=$ISSUER"
+            echo "APPLE_API_KEY=$KEY_ID"
+            echo "APPLE_API_KEY_PATH=$key"
+          } >> "$GITHUB_ENV"
+          echo "signing as: $IDENTITY"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -569,6 +621,38 @@ jobs:
           # way). The .sig files this build produces still upload with the
           # bundles; only the JSON assembly moves.
           includeUpdaterJson: false
+
+      # A signature that is there but WRONG installs fine and breaks later, so
+      # read back what was actually produced. The microphone is the one that
+      # bites without a sound: under the Hardened Runtime a bundle without the
+      # audio-input entitlement gets no capture and no consent dialog, and the
+      # voice-note button simply never appears (Entitlements.plist). Fails the
+      # leg - before the draft is published - rather than shipping it.
+      - name: The signed macOS bundle carries what it must
+        if: runner.os == 'macOS' && vars.APPLE_SIGNING_IDENTITY != ''
+        run: |
+          app=$(find impl/src-tauri/target -type d -path '*/bundle/macos/onchato.app' | head -1)
+          [ -n "$app" ] || { echo "::error::no bundle/macos/onchato.app was produced"; exit 1; }
+          echo "checking $app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -d --verbose=2 "$app" > "$RUNNER_TEMP/cs.txt" 2>&1
+          cat "$RUNNER_TEMP/cs.txt"
+          grep -q '^Authority=Developer ID Application' "$RUNNER_TEMP/cs.txt" \
+            || { echo "::error::not signed with a Developer ID Application certificate"; exit 1; }
+          grep -q 'flags=.*runtime' "$RUNNER_TEMP/cs.txt" \
+            || { echo "::error::no Hardened Runtime - notarization would refuse it"; exit 1; }
+          codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'com.apple.security.device.audio-input' \
+            || { echo "::error::the signed app lacks com.apple.security.device.audio-input - voice notes would be dead on macOS"; exit 1; }
+          plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist" > /dev/null \
+            || { echo "::error::Info.plist lost NSMicrophoneUsageDescription"; exit 1; }
+          xcrun stapler validate "$app"
+          spctl --assess --type execute -vv "$app"
+          # The .dmg is only a container; what Gatekeeper checks on first launch
+          # is the stapled app inside. Reported, not required.
+          find impl/src-tauri/target -path '*/bundle/dmg/*.dmg' | while read -r dmg; do
+            spctl --assess --type open --context context:primary-signature -vv "$dmg" \
+              || echo "::warning::$dmg itself is not accepted by Gatekeeper (the app inside is)"
+          done
 
       # A cache path that is silently WRONG looks exactly like one that works:
       # green every time, downloading every time. So say what is actually on

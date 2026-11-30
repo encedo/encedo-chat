@@ -69,9 +69,10 @@
     answers WKUIDelegate's requestMediaCapturePermissionForOrigin with Grant
     unconditionally. What was missing was the system's half.
 
-    No entitlement goes with it. `com.apple.security.device.audio-input` is an
-    App Sandbox key and these bundles are neither sandboxed nor signed
-    (.github/workflows/desktop.yml - signing needs a paid Apple account).
+    The key alone was enough while these bundles were unsigned. A Developer ID
+    build runs under the Hardened Runtime, which ALSO needs the entitlement
+    `com.apple.security.device.audio-input` - that half lives in
+    Entitlements.plist, and desktop.yml checks the signed app carries it.
 
     The string is what macOS shows in its own consent dialog, so it is written
     for the person reading that dialog, in the app's default language. A single

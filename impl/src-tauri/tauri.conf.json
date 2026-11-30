@@ -50,6 +50,7 @@
       "icons/icon.ico"
     ],
     "iOS": { "minimumSystemVersion": "26.0" },
+    "macOS": { "entitlements": "./Entitlements.plist" },
     "createUpdaterArtifacts": true
   },
   "plugins": {
