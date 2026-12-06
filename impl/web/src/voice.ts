@@ -37,6 +37,7 @@
  */
 
 import { stampWebmDuration } from './webm.ts'
+import { t as tr } from './i18n.ts'
 
 /** A failure to MEASURE must never cost the recording, so it is noted and
  *  stepped over. The app's own logger is not reachable from here — this module
@@ -205,7 +206,9 @@ export async function startRecording(o: {
         const mime = rec.mimeType || 'audio/webm'
         const elapsed = Date.now() - t0
         const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
-        const name = `glosowka-${stamp}.${extFor(mime)}`
+        // The name travels to the other side and lands on their disk, so it is
+        // in the language of the person who recorded it, like the caption.
+        const name = `${tr('glosowka')}-${stamp}.${extFor(mime)}`
         // Measure, then write the length into the bytes. Everything after this
         // point — our preview, the recipient's player, the file on a desk
         // somewhere — reads a length instead of guessing at one.

@@ -2190,7 +2190,7 @@ async function enterApp(id: Identity, book: ContactManager, sourceLabel: string,
   $('me-fp').textContent = tr('🔑 ') + fp
   $('me-fp').title = kid ? `KID ${kid} · dwuklik = kopiuj klucz publiczny` : 'Dwuklik = kopiuj klucz publiczny'
   $('sess-id').textContent = sourceLabel + ' · ' + fp
-  $('sess-kid').textContent = kid ?? tr('— (klucz w przeglądarce)')
+  $('sess-kid').textContent = kid ?? tr(inAppShell ? '— (klucz na tym urządzeniu)' : '— (klucz w przeglądarce)')
   $('sess-kid').title = kid ?? tr('Tożsamość programowa — brak klucza w HSM')
   await refreshContacts()
   // An invite clicked while logged out waited through the login screen for this.
@@ -2511,7 +2511,7 @@ function renderContacts() {
       : dotClass === 'online' ? tr('Dostępny — otwórz rozmowę, żeby zestawić kanał')
         : secured ? tr('Kanał zestawiony, ale rozmówca teraz nie odpowiada — wiadomości poczekają')
           : tr('Offline')
-    const src = c.source === 'hem' ? { i: '🔒', t: tr('W HEM (trwałe, przenośne)') } : { i: '💻', t: tr('Lokalnie (ta przeglądarka)') }
+    const src = c.source === 'hem' ? { i: '🔒', t: tr('W HEM (trwałe, przenośne)') } : { i: '💻', t: tr(inAppShell ? 'Lokalnie (to urządzenie)' : 'Lokalnie (ta przeglądarka)') }
     const b = document.createElement('button'); b.className = 'contact' + (activePub === c.pub && chatOnScreen() ? ' active' : '') + (unseen ? ' unread' : '')
     // The unread pill is the whole point of the background model: a message that
     // arrived while you were elsewhere lights here instead of yanking the view.
@@ -6810,7 +6810,7 @@ function openSecInfo() {
   const best = bestSecurity(room)
   const title = best === 'established' ? tr('🔐 Rozmowa zabezpieczona')
     : best === 'handshaking' ? tr('🤝 Zabezpieczam rozmowę…') : tr('⚠️ Rozmowa niezabezpieczona')
-  const src = c.source === 'hem' ? tr('W HEM (trwałe, przenośne)') : tr('Lokalnie (ta przeglądarka)')
+  const src = c.source === 'hem' ? tr('W HEM (trwałe, przenośne)') : tr(inAppShell ? 'Lokalnie (to urządzenie)' : 'Lokalnie (ta przeglądarka)')
   const rot = room.conv ? rotationAt(room.conv) : ''
   showInfo('sec', `<h2>${escapeHtml(title)}</h2>`
     + `<div class="ix-h">${escapeHtml(tr('Numer bezpieczeństwa — u obojga identyczny'))}</div>`
@@ -9478,6 +9478,7 @@ async function activateRoom(pub: string) {
   activePub = pub; activeGid = null // a 1:1 takes the screen — no group is active
   if (!sameTarget) { clearComposer(); restoreDraft() }
   $('members-cluster').hidden = true; $('members-pop').hidden = true // group-only UI
+  $('peer-status').classList.remove('opens'); $('peer-status').onclick = null
   closeEmojiPop() // the transcript is about to be replayed — its anchor is going away
   room.unseen = 0
   $('chat-empty').hidden = true; $('chat-view').hidden = false
@@ -10012,7 +10013,7 @@ const groupsUI = new Map<string, GroupUI>()
  *  raw key bytes ("wv7z1yc+", reported 2026-10-06). The fingerprint is computed
  *  asynchronously (primeMemberFps); until it lands the key prefix stands in. */
 const memberName = (pub: string): string => {
-  if (session && pub === session.pub) return 'Ty'
+  if (session && pub === session.pub) return tr('Ty')
   const c = contactsCache.find((x) => x.pub === pub)
   if (c) return c.name
   const fp = fpCache.get(pub)
@@ -10616,6 +10617,11 @@ async function activateGroup(gid: string) {
   const cluster = $('members-cluster'); cluster.hidden = false; cluster.innerHTML = avatarClusterHTML(gu.members)
   cluster.title = tr('Uczestnicy grupy')
   cluster.onclick = (e: any) => { e.stopPropagation(); openMembersPopFor(gu, cluster, e as MouseEvent) }
+  // On a phone the cluster does not fit beside the count (it clipped the count
+  // to "3 me..." and itself mid-chip), so the compact layout hides it and the
+  // count becomes the way to the member list.
+  const status = $('peer-status'); status.classList.add('opens')
+  status.onclick = (e: any) => { e.stopPropagation(); openMembersPopFor(gu, status, e as MouseEvent) }
   $('members-pop').hidden = true
   setBadge($('e2e-badge'), 'badge direct', tr('🔐 Secure'), tr('Grupa — Sender Keys + per-recipient HMAC (deniable, §8)'))
   $('e2e-badge').title = tr('Grupa — Sender Keys + per-recipient HMAC (deniable, §8)')

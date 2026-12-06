@@ -1280,6 +1280,10 @@
     .app.chat-open .chat{display:flex;flex:1;height:auto;min-height:0}
     .chat-head{padding:10px 12px;gap:8px}
     .chat-head .who{min-width:0}
+    /* The member cluster does not fit beside "3 members" on a phone: it clipped
+       both. Hidden here; the count opens the same list (app.ts, activateGroup). */
+    .chat-head #members-cluster{display:none}
+    #peer-status.opens{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
     .messages{padding:12px}
     .composer{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
     .reply-bar{padding:8px 12px 0}

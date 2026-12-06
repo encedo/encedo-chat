@@ -482,6 +482,7 @@ const CATALOG: Record<string, Record<string, Entry>> = {
     'Lista węzłów': 'Node list',
     'Loguję jako {name}…': 'Signing in as {name}…',
     'Lokalnie (ta przeglądarka)': 'Locally (this browser)',
+    'Lokalnie (to urządzenie)': 'Locally (this device)',
     'Masz już kontakt „{name}"': 'You already have a contact called “{name}”',
     'Masz już konto?': 'Already have an account?',
     'Masz już kontakt „{name}” z INNYM kluczem — potwierdź odcisk osobno, zanim dodasz.':
@@ -801,6 +802,7 @@ const CATALOG: Record<string, Record<string, Entry>> = {
     'Twój odcisk': 'Your fingerprint',
     'Twój PeerId': 'Your PeerId',
     'Ty': 'You',
+    'glosowka': 'voice-note',
     'Tylko „coś przyszło”': 'Only “something arrived”',
     'Tylko administrator grupy może zmienić jej nazwę': 'Only the group admin can rename it',
     'Tylko administrator może usunąć grupę': 'Only the admin can delete the group',
@@ -975,6 +977,7 @@ const CATALOG: Record<string, Record<string, Entry>> = {
     '{n} poł.': { one: '{n} conn.', other: '{n} conns.' },
     'łączę…': 'connecting…',
     '— (klucz w przeglądarce)': '— (key in the browser)',
+    '— (klucz na tym urządzeniu)': '— (key on this device)',
     '„{name}” zniknie z listy, rozmowa zostanie zamknięta': '“{name}” will disappear from the list and the conversation will close',
     '„{name}” zniknie z tego urządzenia i przestaniesz odbierać wiadomości.': '“{name}” will disappear from this device and you will stop receiving messages.',
     '⚠️ Książka kontaktów została zmieniona poza aplikacją — nie została wczytana': '⚠️ The contact book was changed outside the app — it was not loaded',
