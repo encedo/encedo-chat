@@ -10,8 +10,9 @@
   placed here came out in the bundle after `tauri ios build`, alongside the
   ones from Info.plist.
 
-  This file exists for exactly one key, and the reason is a difference between
-  the two Apple platforms rather than a preference.
+  The camera key below is here, not in the shared file, because of a difference
+  between the two Apple platforms rather than a preference. (The scene manifest
+  is iOS-only for the plain reason that macOS has no UIKit scenes.)
 
   NSCameraUsageDescription is deliberately ABSENT from the shared Info.plist,
   and the comment there says why: on macOS, scanning a QR code goes through
@@ -36,6 +37,35 @@
 -->
 <plist version="1.0">
 <dict>
+  <!--
+    The scene lifecycle. An app built with the Xcode 27 SDK that does not
+    adopt it is not launched at all: measured 2026-12-07 on an iOS 27.2
+    simulator, a black screen and "Application failed to launch: UIScene life
+    cycle is required for apps built with this SDK" in the log. Tauri leaves
+    it opt-in (tauri-cli 2.12 changelog); tao 0.37+ supplies the scene
+    delegate, so declaring the manifest is all the app has to do. One scene:
+    a second window of the same identity is what selfsession.ts stands down.
+  -->
+  <key>UIApplicationSceneManifest</key>
+  <dict>
+    <key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+    <!-- Named statically: iOS 27's launch check reads only this manifest and
+         does not credit tao's runtime configurationForConnectingSceneSession
+         (tauri-apps/tauri#15719). The class is tao's scene delegate. -->
+    <key>UISceneConfigurations</key>
+    <dict>
+      <key>UIWindowSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+          <key>UISceneConfigurationName</key>
+          <string>Default Configuration</string>
+          <key>UISceneDelegateClassName</key>
+          <string>TaoSceneDelegate</string>
+        </dict>
+      </array>
+    </dict>
+  </dict>
   <key>NSCameraUsageDescription</key>
   <string>onchato uzywa aparatu tylko do zeskanowania kodu QR kontaktu. Obraz nie jest nigdzie zapisywany ani wysylany.</string>
 </dict>
