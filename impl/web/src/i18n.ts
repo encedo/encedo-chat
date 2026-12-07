@@ -513,7 +513,7 @@ const CATALOG: Record<string, Record<string, Entry>> = {
     'Nie udało się zmienić nazwy grupy: ': 'Could not rename the group: ',
     'Nie udało się zmienić nazwy: ': 'Could not rename: ',
     'Nie udało się zmienić składu grupy': 'Could not change the group membership',
-    'importuj profil': 'import exported profile',
+    'importuj profil': 'import profile',
     'nie wysłano': 'not sent',
     'Nie znaleziono profilu do zmiany.': 'No profile found to change.',
     'Niżej': 'Move down',
