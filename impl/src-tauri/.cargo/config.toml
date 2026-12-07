@@ -1,0 +1,11 @@
+# 16 KB memory pages on Android (Google Play requires it for new apps since
+# 2025-11-01; it refused versionCode 8017 for it on 2026-12-07).
+#
+# On a phone whose kernel uses 16 KB pages, a shared library whose LOAD segments
+# are aligned to 4 KB does not load - the app does not start at all. NDK r27
+# built our Rust core (libonchato_lib.so) at 4 KB; CI and um790 now use r28,
+# which aligns to 16 KB by default. This flag says the same thing explicitly, so
+# a build on an older NDK is right too. Android target only: desktop and wasm
+# builds are untouched. Checked on every bundle by scripts/check-16k.sh.
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

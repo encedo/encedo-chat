@@ -71,7 +71,7 @@ it means `cargo tauri ios init` is worth the Mac's time.
 
 ### Toolchain — the known-good set (what CI installs, `.github/workflows/android.yml`)
 
-`platforms;android-34`, `build-tools;34.0.0`, `ndk;27.1.12297006`, JDK
+`platforms;android-34`, `build-tools;34.0.0`, `ndk;28.2.13676358` (r28: 16 KB page alignment by default, required by Play; one `NDK_VERSION` in the workflow), JDK
 **temurin 21**, and **only** the `aarch64-linux-android` Rust target — minSdk 34
 means every supported phone is 64-bit ARM, and without `--target` the build
 compiles four architectures (487 MB of artifacts against 7.9 MB).

@@ -100,6 +100,12 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      # ONE place for the NDK version: the package installed below AND the
+      # NDK_HOME Tauri builds with. The runner image ships other NDKs too, and
+      # a glob over $ANDROID_HOME/ndk/* picked whichever sorted first.
+      # r28 is the first to align native libraries to 16 KB pages by default,
+      # which Google Play requires (it refused 8017 for it, 2026-12-07).
+      NDK_VERSION: '28.2.13676358'
 
     steps:
       - uses: actions/checkout@v5
@@ -130,16 +136,17 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # NDK 27, platform 34, build-tools 34 — the same set as the machine this
-      # is known to build on.
+      # NDK (NDK_VERSION above), platform 34, build-tools 34 — the same set as
+      # the machine this is known to build on (um790).
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;27.1.12297006'
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;${{ env.NDK_VERSION }}'
 
-      # Globbed rather than pinned a second time: the package list above decides
-      # the version, and repeating it here is how the two drift apart.
       - name: Point Tauri at the NDK
-        run: echo "NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | head -1)" >> "$GITHUB_ENV"
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION" || { echo "::error::NDK $NDK_VERSION is not installed"; ls "$ANDROID_HOME/ndk"; exit 1; }
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       # aarch64 ONLY, and this is not an optimisation: without --target the build
       # produces all four architectures, which took a local debug build to 487 MB
@@ -204,6 +211,13 @@ jobs:
         if: always()
         run: find impl/src-tauri/gen/android -name '*.aab' -o -name '*.apk' | sort
 
+      # Every native library aligned to 16 KB pages, or a phone with 16 KB pages
+      # cannot load it and Play refuses the bundle (scripts/check-16k.sh).
+      - name: Native libraries fit 16 KB pages
+        run: |
+          set -euo pipefail
+          for f in $(find impl/src-tauri/gen/android -name '*.aab' -o -name '*.apk'); do scripts/check-16k.sh "$f"; done
+
       # Two commands, both required, in this order. `zipalign` first, because the
       # installer memory-maps the package and its entries have to sit on 4-byte
       # boundaries; then `apksigner`, which writes the v2/v3 signature scheme.
@@ -236,7 +250,10 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 || true)
           test -x "$BT/apksigner" || { echo "::error::no build-tools with apksigner under $ANDROID_HOME"; exit 1; }
           OUT="encedo-chat-${GITHUB_REF_NAME//\//-}-${GITHUB_SHA:0:8}.apk"
-          "$BT/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+          # -P 16: uncompressed native libraries start on 16 KB page boundaries
+          # inside the APK (a 16 KB-page phone maps them straight from it);
+          # build-tools 35+ knows the flag, and an older one fails loudly here.
+          "$BT/zipalign" -f -P 16 4 "$APK" "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$ALIAS" \
             --ks-pass "pass:$SPASS" --key-pass "pass:$KPASS" \
             --out "$OUT" "$RUNNER_TEMP/aligned.apk"
