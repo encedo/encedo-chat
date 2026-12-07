@@ -11,11 +11,13 @@
 #
 #   * The .apk is for a phone in a pocket, and it is uploaded on its own — one
 #     file to download and tap, nothing to choose between.
-#   * The .aab is for the Play Console and stays unsigned. The upload key never
-#     comes here: signing happens on a machine that holds the keystore, and Play
-#     App Signing then swaps the upload signature for the real app signing key.
-#     That is Google's recommended flow rather than a workaround, and it means a
-#     compromised runner cannot ship a build in our name.
+#   * The .aab is for the Play Console and leaves THIS job unsigned. On a
+#     release tag, desktop.yml's `play-internal` job signs it with the Play
+#     UPLOAD key - in the `release` environment, behind the same reviewer gate
+#     as the Windows certificate - and sends it to the INTERNAL testing track
+#     only (the user's call, 2026-12-07). Play App Signing swaps the upload
+#     signature for the app's real key, and production stays a person's click
+#     in Play Console: the service account may not publish there at all.
 #
 # Which key signs the .apk — the developer key, from repository secrets:
 #
@@ -45,10 +47,9 @@
 # so its linker fails with `Exec format error`. GitHub's runners are x86_64.
 # What this adds over that machine is a build per tag that occupies nobody.
 #
-# Signing the .aab afterwards, on the machine that holds the upload keystore:
+# Signing the .aab by hand (as for the very first upload, which Play requires):
 #
-#   jarsigner -keystore upload.jks -signedjar app-release.aab \
-#             app-universal-release-unsigned.aab <alias>
+#   scripts/play-keystore.sh sign app-universal-release.aab onchato.aab
 #
 # The signing key IS the app's identity: changing it later leaves every existing
 # installation with no update path. Play App Signing is what makes that

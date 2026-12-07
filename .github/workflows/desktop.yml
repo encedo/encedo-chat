@@ -957,3 +957,52 @@ jobs:
             --data-binary @"$SRC" \
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RID/assets?name=$NAME" > /dev/null
           echo "attached $NAME ($(stat -c %s "$SRC") bytes) to release $RID"
+
+  # The bundle to Google Play's INTERNAL testing track (the user's call,
+  # 2026-12-07): CI signs and uploads, a person promotes to production in Play
+  # Console. Behind the `release` environment like every other signing key; the
+  # service account it uses may publish to testing tracks and nothing else.
+  #
+  # Its own job, so a Play problem (a secret, a quota, a policy hold on Google's
+  # side) fails THIS job and leaves the GitHub release and its 26 assets alone.
+  # The upload key is pinned in scripts/play-keystore.sh: a wrong secret stops
+  # here with the fingerprint it found. Checked by hand with the same two
+  # scripts before the first tagged run (see their headers).
+  play-internal:
+    name: AAB to Google Play (internal testing)
+    needs: android
+    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || inputs.tag == '')
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v5
+        with:
+          name: android-aab-unsigned-${{ github.ref_name }}-${{ github.sha }}
+          path: aab
+      - name: Sign it with the upload key
+        env:
+          PLAY_UPLOAD_KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_B64 }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          IN=$(find aab -name '*.aab' | head -1)
+          test -n "$IN" || { echo "::error::the android job left no .aab"; exit 1; }
+          scripts/play-keystore.sh sign "$IN" "$RUNNER_TEMP/onchato.aab"
+      - name: Upload it to the internal track
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          node scripts/play-upload.mjs --aab "$RUNNER_TEMP/onchato.aab" --name "${GITHUB_REF_NAME#v}" \
+            --notes "onchato ${GITHUB_REF_NAME#v}: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"
