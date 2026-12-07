@@ -5,6 +5,8 @@ After=docker.service
 Wants=docker.service
 
 [Service]
+# At boot the daemon's container may not have made its socket yet: wait for it (up to 60 s) instead of failing twice.
+ExecStartPre=/usr/bin/python3 -I -c "import json,os,time; s=json.load(open('/etc/onchato/bot.json'))['socket']; [time.sleep(1) for _ in range(60) if not os.path.exists(s)]"
 ExecStart=/usr/bin/python3 -I /opt/onchato-bot/onchato-bot.py --config /etc/onchato/bot.json serve
 # The daemon restarting ends the event stream; come back when it is up again.
 Restart=always
