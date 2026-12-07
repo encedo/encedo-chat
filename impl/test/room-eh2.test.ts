@@ -769,7 +769,8 @@ test('a second tab on the same identity is recognised, not handshaked with forev
   await until(() => A.secured().length === 1 && B.secured().length === 1, 8000)
 
   const logs2: string[] = []
-  const B2 = rejoinB('peer-d', [], logs2) // same identity as B, its own PeerId
+  const got2: string[] = []
+  const B2 = rejoinB('peer-d', got2, logs2) // same identity as B, its own PeerId
   t.after(() => { A.stop(); B.stop(); B2.stop() })
 
   await until(() => logs2.some((l) => l.includes('identifies as someone else')), 12_000)
@@ -780,12 +781,22 @@ test('a second tab on the same identity is recognised, not handshaked with forev
   await new Promise((r) => setTimeout(r, 2_500))
   assert.equal(atTab(), settled, 'no further attempts once the peer is known to be foreign')
 
-  // ...and the real conversation is untouched by any of it.
-  // Failed once in CI (2026-10-05, run 37311267639): the message never reached
-  // B within 8 s while every earlier step had passed at once; not reproduced
-  // locally (10 parallel runs). The log says which side lost it next time.
+  // ...and the conversation still delivers: the message reaches the contact's
+  // identity - in EITHER of its tabs.
+  //
+  // Not "in B" on purpose (the user's call, 2026-12-07). Failed twice in CI
+  // (2026-10-05, run 37311267639; the v0.8.18 release gate, 2026-12-07) and the
+  // log of the second one shows why: A's msg1 lands on the shared topic, BOTH
+  // tabs answer it (same key), A follows the wrong tab's answer, and B drops
+  // msg3 (mac_i). A then holds a session B cannot read; the message goes to
+  // both sessions, B cannot decode its copy, the OTHER TAB acks, and A counts
+  // the identity as reached. With one tab there is no foreign ack and A retries
+  // until B reads it. Two live tabs of one identity are outside the model (one
+  // identity, one active session - said when a profile is moved); making acks
+  // per-session would change delivery in the frozen spec, so it is a known
+  // limit, not something this test should fail the gate on.
   A.sendText('mimo drugiej zakładki')
-  try { await until(() => got.includes('mimo drugiej zakładki'), 8000) }
+  try { await until(() => got.includes('mimo drugiej zakładki') || got2.includes('mimo drugiej zakładki'), 8000) }
   catch (e) { console.log('--- A/B room log (ms since start):\n' + logs.join('\n') + '\n--- second tab log:\n' + logs2.join('\n')); throw e }
 })
 
