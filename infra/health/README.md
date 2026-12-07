@@ -4,13 +4,19 @@ The HTTP monitors in Kuma query each node's `/health`, which proves **nginx, TLS
 and the name**. It does not prove the relay: if the `onchato-relay` process died,
 all of them would stay green while the messenger is down. This probe closes that gap.
 
-It checks three things locally, and only then knocks on Kuma:
+It checks four things locally, and only then knocks on Kuma:
 
 1. `onchato-relay` is `active`,
 2. port `9001` is listening (the process got as far as listening),
 3. the journal has a `[stats 15m]` line from the last 25 minutes — its absence
    means the event loop has stalled: the process is alive but not working.
    Skipped for the first 20 minutes after start, because no window has closed yet.
+4. the node is in the mesh: `conns_mesh` from the relay's metrics (`--metrics-port`)
+   is at least the number of addresses in `--peers`. A shortfall is only logged at
+   first (a neighbour's restart takes about a minute) and reported `down` once it
+   has lasted `MESH_GRACE_S` (300) seconds in a row; its start is kept in
+   `/run/onchato-health/`. A node without `--peers` or metrics is not judged on it.
+   Added after bs1 spent 19 days as an island (2026-11-18 to 12-07) with this probe green.
 
 What goes onto the Kuma chart is **the worst event-loop stall** of the last window
 (`lag` from the `[stats]` line), not the probe's run time.

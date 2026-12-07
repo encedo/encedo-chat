@@ -101,6 +101,42 @@ if [ "$SVC_UP" -gt 1200 ]; then
   fi
 fi
 
+# ---- siatka między węzłami --------------------------------------------------
+# 2026-11-18..12-07 bs1 był przez 19 dni wyspą: IPv6 u dostawcy padło, połączenia
+# z bs2 i bs3 nie wróciły, a ta sonda świeciła na zielono, bo proces żył i
+# pracował. Klienci na wyspie widzą tylko siebie nawzajem - z ich strony wygląda
+# to tak samo jak "nikogo nie ma online", więc nikt tego nie zgłosi.
+#
+# Ile połączeń z innymi węzłami ma przekaźnik, mówią jego metryki (conns_mesh,
+# --metrics-port); ile MA mieć - liczba adresów w --peers. Bez metryk albo bez
+# --peers (węzeł samodzielny) sprawdzenie jest pominięte.
+#
+# Krótki brak to norma: restart sąsiada trwa około minuty, a przekaźnik ponawia
+# połączenie co 10 s. Alarm dopiero, gdy brak trwa MESH_GRACE_S sekund z rzędu;
+# początek braku pamięta plik w /run (tmpfs, czyści go reboot).
+STATE_DIR="${HEALTH_STATE_DIR:-/run/onchato-health}"
+MESH_GRACE="${MESH_GRACE_S:-300}"
+EXEC=$(systemctl show -p ExecStart --value onchato-relay 2>/dev/null)
+WANT=$(printf '%s' "$EXEC" | grep -o '/p2p/' | wc -l)
+MPORT=$(printf '%s' "$EXEC" | grep -oE -- '--metrics-port [0-9]+' | grep -oE '[0-9]+' | head -1)
+SINCE_F="$STATE_DIR/mesh-short-since"
+if [ "$WANT" -gt 0 ] && [ -n "${MPORT:-}" ]; then
+  HAVE=$(curl -fsS -m 3 "http://127.0.0.1:$MPORT/metrics" 2>/dev/null | grep -oE '"conns_mesh":[0-9]+' | cut -d: -f2)
+  if [ -z "${HAVE:-}" ]; then
+    echo "siatka: brak metryk z :$MPORT - pomijam" >&2
+  elif [ "$HAVE" -lt "$WANT" ]; then
+    mkdir -p "$STATE_DIR"
+    [ -s "$SINCE_F" ] || date +%s > "$SINCE_F"
+    SHORT=$(( $(date +%s) - $(cat "$SINCE_F") ))
+    [ "$SHORT" -lt "$MESH_GRACE" ] || fail "siatka $HAVE/$WANT od $(( SHORT / 60 )) min - klienci tego węzła nie widzą reszty sieci"
+    echo "uwaga: siatka $HAVE/$WANT od ${SHORT}s" >&2
+    NOTE="${NOTE:-} siatka ${HAVE}/${WANT}!"
+  else
+    rm -f "$SINCE_F"
+    NOTE="${NOTE:-} siatka ${HAVE}/${WANT}"
+  fi
+fi
+
 # Na wykresie w Kumie ląduje NAJGORSZE zacięcie pętli zdarzeń z ostatniego okna,
 # a nie czas tej sondy: to jest liczba mówiąca o kondycji węzła, a czas skryptu
 # mówiłby o kondycji skryptu.
