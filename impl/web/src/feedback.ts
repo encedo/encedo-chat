@@ -30,8 +30,8 @@
 import { t as tr, getLocale } from './i18n.ts'
 import { isDesktopShell, isMobileShell, updateKind, type UpdateKind } from './desktop.ts'
 
-export type FbKind = 'bug' | 'idea' | 'question' | 'hem'
-const KINDS: FbKind[] = ['bug', 'idea', 'question', 'hem']
+export type FbKind = 'bug' | 'idea' | 'question' | 'hem' | 'report'
+const KINDS: FbKind[] = ['bug', 'idea', 'question', 'hem', 'report']
 
 export interface FeedbackDeps {
   version: string
@@ -65,6 +65,7 @@ const PLACEHOLDER: Record<FbKind, string> = {
   idea: 'Co się stało / co byś zmienił(a)?',
   question: 'Co się stało / co byś zmienił(a)?',
   hem: 'O co chcesz zapytać? Do czego chcesz używać HEM?',
+  report: 'Kogo zgłaszasz i co się stało? Spam, nękanie, nielegalne treści…',
 }
 
 export function initFeedback(d: FeedbackDeps) {
@@ -95,9 +96,12 @@ export function initFeedback(d: FeedbackDeps) {
 }
 
 /** Open the form on a kind — `hem` from the two "ask about HEM" links. */
-export function openFeedback(k: FbKind = 'bug') {
+export function openFeedback(k: FbKind = 'bug', text?: string) {
   if (!deps) return
   setKind(k)
+  // A report arrives with the key it is about already written in; the sender
+  // edits it, and the preview shows it exactly as it will go.
+  if (text !== undefined) $<HTMLTextAreaElement>('fb-text').value = text
   setMsg('')
   $('fb-copy').hidden = true
   $<HTMLButtonElement>('fb-send').disabled = false
@@ -108,7 +112,7 @@ export function openFeedback(k: FbKind = 'bug') {
   update = undefined
   void updateKind().then((u) => { update = u; refreshPreview() })
   refreshPreview()
-  $('fb-text').focus()
+  const ta = $<HTMLTextAreaElement>('fb-text'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length)
 }
 
 function close() {

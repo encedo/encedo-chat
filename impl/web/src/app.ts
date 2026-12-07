@@ -5344,6 +5344,33 @@ async function ignoreKnock(ik: string) {
   if (ignored.length > IGNORED_MAX) ignored.length = IGNORED_MAX
   saveIgnored()
 }
+/**
+ * Block: the contact goes, and its key joins the ignored list, so it cannot come
+ * back by knocking on any invite of ours. Deleting alone left that door open -
+ * somebody you had removed could knock again under the same key and land in
+ * your requests as if new. They are not told; undone from the ignored list
+ * under Invites. Asked for by app review (Apple 1.2) and worth having anyway.
+ */
+async function blockContact(c: Contact) {
+  if (!(await ask(tr('Zablokować {name}?', { name: c.name }),
+    tr('„{name}” zniknie z kontaktów, a rozmowa zostanie zamknięta. Pukania tym kluczem — przez każde Twoje zaproszenie — będą ignorowane. {name} nie dostanie o tym żadnej informacji. Cofniesz to w Zaproszenia › Zignorowane klucze.', { name: c.name }),
+    'Zablokuj')).ok) return
+  await loadIgnored()
+  await ignoreKnock(c.pub) // first: a failure below must not leave the key free to knock
+  endModals()
+  await closeRoom(c.pub)
+  if (session) { try { await session.book.remove(c) } catch (err: any) { toast(tr('Błąd usuwania: ') + (err?.message ?? err)); return } }
+  await refreshContacts(); paintIgnoredButton()
+  toast(tr('Zablokowano: {name}', { name: c.name }))
+}
+
+/** Report: the feedback form on its "abuse" kind, naming the key - never the messages. */
+async function reportContact(c: Contact) {
+  const fp = await fingerprint(c.pub)
+  endModals()
+  openFeedback('report', tr('Zgłaszam kontakt „{name}”, odcisk klucza {fp}.', { name: c.name, fp }) + '\n' + tr('Co się stało: '))
+}
+
 async function isIgnored(ik: string): Promise<boolean> {
   await loadIgnored()
   const fp = await fingerprint(ik)
@@ -6823,7 +6850,11 @@ function openSecInfo() {
     + `<dt>${escapeHtml(tr('Kontakt zapisany'))}</dt><dd>${escapeHtml(src)}</dd>`
     + (c.kid ? `<dt>KID</dt><dd>${escapeHtml(shortKid(c.kid))}</dd>` : '')
     + (rot ? `<dt>${escapeHtml(tr('Następna zmiana pokoju'))}</dt><dd>${escapeHtml(rot)}</dd>` : '')
-    + '</dl>')
+    + '</dl>'
+    + `<div class="sn-acts ix-abuse"><button class="btn-ghost" id="ix-report">${escapeHtml(tr('Zgłoś'))}</button>`
+    + `<button class="btn-ghost danger" id="ix-block">${escapeHtml(tr('Zablokuj'))}</button></div>`)
+  document.getElementById('ix-report')?.addEventListener('click', () => void reportContact(c))
+  document.getElementById('ix-block')?.addEventListener('click', () => void blockContact(c))
   const sn = safetyFor(c.pub)
   if (!sn) return
   void sn.then((n) => {
@@ -9479,6 +9510,9 @@ async function activateRoom(pub: string) {
   if (!sameTarget) { clearComposer(); restoreDraft() }
   $('members-cluster').hidden = true; $('members-pop').hidden = true // group-only UI
   $('peer-status').classList.remove('opens'); $('peer-status').onclick = null
+  // The name opens the contact's window: safety number, Report, Block - where
+  // somebody looks for "what can I do about this person".
+  for (const id of ['peer-name', 'peer-avatar']) { $(id).classList.add('opens'); $(id).onclick = () => openSecInfo() }
   closeEmojiPop() // the transcript is about to be replayed — its anchor is going away
   room.unseen = 0
   $('chat-empty').hidden = true; $('chat-view').hidden = false
@@ -10620,6 +10654,7 @@ async function activateGroup(gid: string) {
   // On a phone the cluster does not fit beside the count (it clipped the count
   // to "3 me..." and itself mid-chip), so the compact layout hides it and the
   // count becomes the way to the member list.
+  for (const id of ['peer-name', 'peer-avatar']) { $(id).classList.remove('opens'); $(id).onclick = null } // a group's name is not a contact
   const status = $('peer-status'); status.classList.add('opens')
   status.onclick = (e: any) => { e.stopPropagation(); openMembersPopFor(gu, status, e as MouseEvent) }
   $('members-pop').hidden = true

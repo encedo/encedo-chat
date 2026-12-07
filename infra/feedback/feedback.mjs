@@ -27,7 +27,7 @@ const FILE = process.env.FEEDBACK_FILE ?? new URL('./feedback.jsonl', import.met
 // The body cap is repeated in nginx (`client_max_body_size`); this one is for
 // running the service bare, and for the day somebody loosens the other.
 const MAX_BODY = 32 * 1024
-const KINDS = new Set(['bug', 'idea', 'question', 'hem'])
+const KINDS = new Set(['bug', 'idea', 'question', 'hem', 'report'])
 
 // What a record may carry, and how long each part may be. Anything not listed
 // is dropped rather than stored — a client that starts sending more does not
