@@ -53,10 +53,30 @@ interface PickedHandle {
 /** A file the host opened for us: filled in chunks, then closed or abandoned. */
 export interface HostFile {
   write(chunk: Uint8Array): Promise<void>
-  /** Done: the file is complete. */
-  close(): Promise<void>
+  /**
+   * Done: the file is complete. Resolves with the size the file has ON DISK
+   * once closed, when the host can tell (null/undefined when it cannot).
+   */
+  close(): Promise<number | null | void>
   /** Nothing (more) to write: leave no half-written file behind. */
   abort(): Promise<void>
+}
+
+/**
+ * The host closed the file and it is not the size we sent. Seen for real: a
+ * profile export on a phone (0.8.16, Samsung, local Downloads) left a 0-byte
+ * file while the app said "saved", and the person uninstalled the only copy of
+ * their identity on the strength of it. A save that cannot prove itself must
+ * not report success.
+ */
+export class SaveShort extends Error {
+  readonly onDisk: number
+  readonly sent: number
+  constructor(onDisk: number, sent: number) {
+    super(`the saved file has ${onDisk} of ${sent} bytes`)
+    this.name = 'SaveShort'
+    this.onDisk = onDisk; this.sent = sent
+  }
 }
 
 /** Bytes per trip across the bridge. Small enough to be one ordinary message, large enough that a 100 MB file is a few hundred trips. */
@@ -83,7 +103,8 @@ export async function beginSave(name: string, env: SaveEnv): Promise<SaveSink | 
             await f.write(new Uint8Array(await blob.slice(at, at + HOST_CHUNK).arrayBuffer()))
           }
         } catch (e) { await f.abort().catch(() => {}); throw e }
-        await f.close()
+        const onDisk = await f.close()
+        if (typeof onDisk === 'number' && onDisk !== blob.size) throw new SaveShort(onDisk, blob.size)
       },
       async discard() { await f.abort().catch(() => {}) },
     }

@@ -1652,13 +1652,19 @@ mod mobile {
     /// already exists by then and deleting it needs a DocumentsContract call
     /// the plugins do not expose, so it is emptied instead - a half-written
     /// file is worse than an empty one, which at least looks like a failure.
+    ///
+    /// Answers with the size the file has once synced, so the webview can
+    /// compare it with what it sent (lib/saveas.ts SaveShort): a profile export
+    /// once left 0 bytes behind while the app said "saved". `None` when the
+    /// descriptor cannot be measured - then nothing is claimed either way.
     #[tauri::command(async)]
-    fn desk_save_end(saves: State<'_, Saves>, id: u32, keep: bool) -> Result<(), String> {
+    fn desk_save_end(saves: State<'_, Saves>, id: u32, keep: bool) -> Result<Option<u64>, String> {
         let file = saves.open.lock().map_err(|e| e.to_string())?.remove(&id).ok_or("no such save")?;
         if !keep {
             let _ = file.set_len(0);
         }
-        file.sync_all().map_err(|e| e.to_string())
+        file.sync_all().map_err(|e| e.to_string())?;
+        Ok(file.metadata().ok().map(|m| m.len()))
     }
 
     /// The system browser, for a company sign-in (and any outward link): the

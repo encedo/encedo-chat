@@ -1039,6 +1039,7 @@ const CATALOG: Record<string, Record<string, Entry>> = {
     'Zablokować {name}?': 'Block {name}?',
     '„{name}” zniknie z kontaktów, a rozmowa zostanie zamknięta. Pukania tym kluczem — przez każde Twoje zaproszenie — będą ignorowane. {name} nie dostanie o tym żadnej informacji. Cofniesz to w Zaproszenia › Zignorowane klucze.': '"{name}" leaves your contacts and the conversation closes. Knocks from this key, on any of your invites, will be ignored. {name} is not told. You can undo it under Invites › Ignored keys.',
     'Zablokowano: {name}': 'Blocked: {name}',
+    'Plik zapisał się niekompletny ({got} z {want} B). Nie usuwaj profilu z tego urządzenia — spróbuj zapisać jeszcze raz, w innym miejscu.': 'The file was saved incomplete ({got} of {want} bytes). Do not remove the profile from this device — try saving again, somewhere else.',
     'Zgłaszam kontakt „{name}”, odcisk klucza {fp}.': 'Reporting the contact "{name}", key fingerprint {fp}.',
     'Co się stało: ': 'What happened: ',
     'Co się stało / co byś zmienił(a)?': 'What happened / what would you change?',

@@ -78,7 +78,7 @@ import { newFileKey, encryptBytes, decryptBytes, MAX_FILE } from '../../lib/file
 import { putBlob, getBlob, setStoreOrigins } from '../../net/ipfs.ts'
 import { webrtcLinkTauri, tauriRtcAvailable, tauriRtcSelftest } from '../../net/webrtc-tauri.ts'
 import { unwrapBlob } from '../../lib/fileenvelope.ts'
-import { beginSave, browserSaveEnv, type SaveEnv, type SaveSink } from '../../lib/saveas.ts'
+import { beginSave, browserSaveEnv, SaveShort, type SaveEnv, type SaveSink } from '../../lib/saveas.ts'
 import { newInboxSecret, inboxSecretBytes } from '../../lib/invite.ts'
 import { cidMatches, isVerifiableCid } from '../../lib/cid.ts'
 import { parseNodeList } from '../../lib/nodelist.ts'
@@ -7543,7 +7543,14 @@ async function runExport(password: string): Promise<boolean> {
   const file = await exportProfile(localKV(), name, session?.idKey ?? '', password, nowMs(), storeNames?.prefix ?? '', storeNames ? [storeNames.fixed.netkey] : [])
   const sink = await beginSave(`onchato-${name}-${new Date(nowMs()).toISOString().slice(0, 10)}.${FILE_EXT}`, saveEnv)
   if (!sink) return false   // the dialog was closed: nothing written, and the modal stays for another try
-  await sink.write(new Blob([JSON.stringify(file)], { type: 'application/json' }))
+  try { await sink.write(new Blob([JSON.stringify(file)], { type: 'application/json' })) }
+  catch (e: any) {
+    // The one save where a silent failure costs an identity: the next step is
+    // usually uninstalling the app this profile lives in.
+    ecLog('profile export failed: ' + (e?.message ?? e))
+    if (e instanceof SaveShort) throw new Error(tr('Plik zapisał się niekompletny ({got} z {want} B). Nie usuwaj profilu z tego urządzenia — spróbuj zapisać jeszcze raz, w innym miejscu.', { got: e.onDisk, want: e.sent }))
+    throw e
+  }
   return true
 }
 

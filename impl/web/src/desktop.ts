@@ -328,7 +328,8 @@ export function hostSaveRoute(): ((name: string) => Promise<HostFile | null>) | 
     return {
       // Base64 text, never a raw body: raw IPC bodies arrive as JSON arrays.
       write: (chunk) => invoke<void>('desk_save_write', { id, data: b64(chunk) }),
-      close: () => invoke<void>('desk_save_end', { id, keep: true }),
+      // The host answers with the size the file has on disk once closed.
+      close: () => invoke<number | null>('desk_save_end', { id, keep: true }),
       abort: () => invoke<void>('desk_save_end', { id, keep: false }),
     }
   }

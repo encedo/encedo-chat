@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { beginSave, HOST_CHUNK, type SaveEnv, type HostFile } from '../lib/saveas.ts'
+import { SaveShort, beginSave, HOST_CHUNK, type SaveEnv, type HostFile } from '../lib/saveas.ts'
 
 /**
  * The contract that matters is which errors mean what: a closed dialog is a
@@ -74,12 +74,12 @@ test('discard removes what the picker created, and is harmless everywhere else',
   await noRemove!.discard()
 })
 
-/** A host file that records what reaches it; `failAt` makes the n-th write throw. */
-function hostFile(failAt = -1) {
+/** A host file that records what reaches it; `failAt` makes the n-th write throw; `onDisk` is what close() reports. */
+function hostFile(failAt = -1, onDisk?: (written: number) => number | null) {
   const got: { chunks: Uint8Array[]; closed: number; aborted: number } = { chunks: [], closed: 0, aborted: 0 }
   const f: HostFile = {
     write: async (c) => { if (got.chunks.length === failAt) throw new Error('bridge down'); got.chunks.push(c) },
-    close: async () => { got.closed++ },
+    close: async () => { got.closed++; return onDisk ? onDisk(got.chunks.reduce((n, c) => n + c.length, 0)) : undefined },
     abort: async () => { got.aborted++ },
   }
   return { f, got }
@@ -123,4 +123,20 @@ test('the phone host: a write that breaks mid-file abandons it; discard abandons
   e.host = async () => two.f
   await (await beginSave('x.bin', e))!.discard()
   assert.equal(two.got.aborted, 1)
+})
+
+test('the phone host: a file the host measures short is a failure, not "saved"', async () => {
+  // 0.8.16 on a phone: a profile export left 0 bytes while the app said saved,
+  // and its owner uninstalled the only copy on the strength of it.
+  const { e } = env()
+  const empty = hostFile(-1, () => 0)
+  e.host = async () => empty.f
+  await assert.rejects((await beginSave('p.ocmig', e))!.write(new Blob([new Uint8Array(1218)])),
+    (err: any) => err instanceof SaveShort && err.onDisk === 0 && err.sent === 1218)
+  const whole = hostFile(-1, (n) => n)
+  e.host = async () => whole.f
+  await (await beginSave('p.ocmig', e))!.write(new Blob([new Uint8Array(1218)]))   // the right size: no complaint
+  const unknown = hostFile(-1, () => null)
+  e.host = async () => unknown.f
+  await (await beginSave('p.ocmig', e))!.write(new Blob([new Uint8Array(1218)]))   // cannot measure: nothing claimed
 })
