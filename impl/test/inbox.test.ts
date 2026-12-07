@@ -141,7 +141,12 @@ test('the same frame twice is one knock', async () => {
   h.deliver(topic, frame)
   h.deliver(topic, frame)
   h.deliver(topic, frame)
-  await sleep(30)
+  // Wait for the knock itself, not a fixed 30 ms: opening a sealed frame is real
+  // crypto, and under a full parallel test run it sometimes took longer, so the
+  // check ran before the FIRST copy had landed and read 0 (the release gate of
+  // v0.8.18 failed on it). Then give the duplicates the same time to (not) land.
+  for (const t0 = Date.now(); got.length === 0 && Date.now() - t0 < 5_000;) await sleep(10)
+  await sleep(200)
   assert.equal(got.length, 1)
   w.stop()
 })
