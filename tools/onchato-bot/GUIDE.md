@@ -115,6 +115,9 @@ sudo systemctl daemon-reload && sudo systemctl enable --now onchato-bot
 | `commands.*.args` | arguments from the message: only declared ones, each with a regex it must match whole; it replaces only a `run` element that is exactly `{name}` |
 | `commands.*.admin` | `true` — admins only |
 | `rate_seconds`, `timeout_seconds` | one answer per contact per that many seconds (not for admins); the program's time limit |
+| `auto_accept` | invite **labels** whose knocks the bot accepts on its own, with no admin; every other invite still waits for `accept` |
+| `welcome` | sent to whoever was just accepted that way (empty: nothing) |
+| `reply` | what a non-admin gets for text that is no command, instead of the command list (empty: the list) |
 
 A new command is one line in `commands` and `systemctl restart onchato-bot`.
 
@@ -210,6 +213,33 @@ detached process, so a stopped daemon neither fails nor slows a login.
   `--bot` (default: next to the hook, else `/opt/onchato-bot/onchato-bot.py`).
 
 To remove it: delete the line from `/etc/pam.d/sshd`.
+
+### A demo contact (store reviewers)
+
+App store reviewers test a messenger alone, with no second phone. A separate identity
+that accepts knocks on one invite and answers anything gives them someone to talk to.
+Run it as a SECOND daemon and bot beside any other one (its own directory, socket,
+container and unit), so the demo never holds the keys or the admins of a real bot:
+
+```json
+{
+  "socket": "/srv/onchato-demo/onchato.sock",
+  "name": "", "lang": "en", "admins": ["<your fingerprint>"],
+  "auto_accept": ["review"],
+  "welcome": "Hi! I am the onchato demo contact. Write anything, send a file or a voice note.",
+  "reply": "Got it - your message reached me end-to-end encrypted, and no server kept a copy.",
+  "rate_seconds": 2, "commands": {}
+}
+```
+
+```bash
+docker exec onchato-demo onchato-cli invites new review --expires 365d   # the link for the review form
+```
+
+Whoever opens that link knocks, is accepted within a minute and greeted; the admins
+are told who came in. They are ordinary contacts: no admin command, no configured
+command, one answer per `rate_seconds`. Revoke the invite (`invites revoke <n>`) when
+the review is over, or when the link has gone further than intended.
 
 ## 4. Security rules
 

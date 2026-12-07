@@ -179,6 +179,60 @@ class Contacts(unittest.TestCase):
         self.assertEqual(d.asked[-1], {'op': 'accept', 'n': 1})
 
 
+class DemoContact(unittest.TestCase):
+    """A demo contact for store reviewers: a knock on a listed invite is accepted
+    with no admin, the newcomer is greeted, and their texts get a fixed reply."""
+    KNOCK = {'t': 'knock', 'n': 3, 'name': 'Reviewer', 'fp': 'AA:BB:CC:DD:EE:FF:00:11', 'note': '', 'invite': 'review'}
+
+    def demo(self, **over):
+        return make(auto_accept=['review'], welcome='Hi, I am the demo contact.', reply='Your message reached me.', **over)
+
+    def test_a_knock_on_a_listed_invite_is_accepted_and_greeted(self):
+        b, d, ran, _ = self.demo()
+        self.assertEqual(b.on_event(dict(self.KNOCK)), 'Ola')
+        self.assertIn({'op': 'accept', 'n': 3}, d.asked)
+        self.assertEqual(d.sent[0], ('Ola', '[t] Hi, I am the demo contact.'))
+        self.assertIn('samoczynnie', d.sent[-1][1])
+        self.assertEqual(d.sent[-1][0], 'szef', 'the admins are told who came in')
+
+    def test_a_knock_on_any_other_invite_still_waits_for_an_admin(self):
+        b, d, ran, _ = self.demo()
+        b.on_event(dict(self.KNOCK, invite='bot'))
+        self.assertNotIn('accept', [a['op'] for a in d.asked], 'nothing is accepted without an admin')
+        self.assertIn('przyjmij 3', d.sent[0][1])
+
+    def test_without_auto_accept_nothing_is_accepted(self):
+        b, d, ran, _ = make()
+        b.on_event(dict(self.KNOCK))
+        self.assertNotIn('accept', [a['op'] for a in d.asked])
+
+    def test_a_failed_accept_greets_nobody(self):
+        b, d, ran, _ = self.demo()
+        d.ask = lambda req: d.asked.append(req) or {'ok': False, 'error': 'gone'}
+        self.assertIsNone(b.on_event(dict(self.KNOCK)))
+        self.assertEqual(d.sent, [])
+
+    def test_a_non_admin_gets_the_reply_and_cannot_reach_admin_commands(self):
+        b, d, ran, _ = self.demo()
+        self.assertEqual(b.on_message(msg('hello there')), 'Your message reached me.')
+        self.assertIn('admins only', b.answer('knocks', USER, False))
+        self.assertEqual(ran, [])
+
+    def test_admins_and_commands_are_unchanged_by_reply(self):
+        b, d, ran, _ = self.demo()
+        self.assertIn('polecenia', b.answer('cokolwiek', ADMIN, True))
+        self.assertEqual(b.answer('ping', USER, False), 'OUT echo pong')
+
+    def test_without_reply_a_non_admin_still_gets_help(self):
+        b, d, ran, _ = make()
+        self.assertIn('polecenia', b.answer('hello', USER, False))
+
+    def test_auto_accept_must_be_a_list_of_labels(self):
+        for bad in ('review', [''], [1]):
+            with self.assertRaises(bot.ConfigError):
+                make(auto_accept=bad)
+
+
 class Invites(unittest.TestCase):
     def test_admins_make_list_and_withdraw_invites_through_the_daemon(self):
         b, d, ran, _ = make()

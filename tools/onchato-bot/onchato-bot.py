@@ -19,7 +19,10 @@ Rules that keep a chat message from becoming a shell:
   - admins are named by key FINGERPRINT (a name is just what we call them);
     `"admin": true` commands and contact management are theirs alone;
   - adding a contact asks the admin to confirm the fingerprint read from the link;
-  - one answer per non-admin sender per `rate_seconds`; group messages are ignored.
+  - one answer per non-admin sender per `rate_seconds`; group messages are ignored;
+  - a knock is accepted without an admin ONLY on an invite whose label is listed
+    in `auto_accept` (a demo contact for store reviewers); the newcomer is an
+    ordinary non-admin contact and gets `reply` to whatever they write.
 """
 import argparse
 import base64
@@ -44,6 +47,9 @@ DEFAULTS = {
     'max_reply': 3000,
     'reports': {'to': [], 'ttl': '7d'},
     'commands': {},
+    'auto_accept': [],         # invite labels whose knocks are accepted without an admin
+    'welcome': '',             # sent to whoever was just auto-accepted ('' = nothing)
+    'reply': '',               # a non-admin's text that is no command gets this instead of help
 }
 BUILTIN = {'pomoc', 'dodaj', 'tak', 'pukania', 'przyjmij', 'ignoruj', 'zaproszenie', 'zaproszenia', 'wycofaj'}
 ADMIN_CMDS = ('dodaj', 'tak', 'pukania', 'przyjmij', 'ignoruj', 'zaproszenie', 'zaproszenia', 'wycofaj')
@@ -91,6 +97,8 @@ MSG = {
     'knock_event': ('{name} puka (zaproszenie "{invite}"), odcisk {fp}{note} - odpisz: przyjmij {n} albo ignoruj {n}',
                     '{name} is knocking (invite "{invite}"), fingerprint {fp}{note} - reply: accept {n} or ignore {n}'),
     'accepted_event': ('{name} przyjal(a) zaproszenie bota ({fp})', '{name} accepted the bot\'s knock ({fp})'),
+    'auto_accepted': ('przyjeto samoczynnie {name} ({fp}), zaproszenie "{invite}"',
+                      'accepted {name} ({fp}) on its own, invite "{invite}"'),
 }
 CONFIRM_S = 300                 # an unconfirmed `dodaj` is forgotten after this
 FP_RE = re.compile(r'^[0-9A-F]{2}(:[0-9A-F]{2}){7}$')
@@ -125,6 +133,11 @@ def validate(cfg):
         raise ConfigError('lang: "pl" albo "en"')
     if cfg['answer'] not in ('contacts', 'admins'):
         raise ConfigError('answer: "contacts" albo "admins"')
+    if not isinstance(cfg['auto_accept'], list) or not all(isinstance(x, str) and x for x in cfg['auto_accept']):
+        raise ConfigError('auto_accept: lista etykiet zaproszen (niepuste napisy)')
+    for k in ('welcome', 'reply'):
+        if not isinstance(cfg[k], str):
+            raise ConfigError(f'{k}: napis')
     for name, c in cfg['commands'].items():
         if name in BUILTIN or name in ALIASES:
             raise ConfigError(f'commands.{name}: ta nazwa jest wbudowana')
@@ -272,6 +285,8 @@ class Bot:
             return getattr(self, 'cmd_' + cmd)(args, pub, lang)
         c = self.cfg['commands'].get(cmd)
         if not c or (c.get('admin') and not admin):
+            if not admin and self.cfg['reply'] and cmd not in ('pomoc',):
+                return self.cfg['reply']
             return self.help(admin, lang)
         argv = self.argv(c, args, lang)
         if isinstance(argv, str):
@@ -405,12 +420,26 @@ class Bot:
         t, lang = ev.get('t'), self.cfg['lang']
         if t == 'msg':
             return self.on_message(ev)
+        if t == 'knock' and ev.get('invite') in self.cfg['auto_accept']:
+            return self.auto_accept(ev, lang)
         if t == 'knock':
             return self.tell_admins(self.t('knock_event', lang, name=ev['name'], invite=ev['invite'], fp=ev['fp'], n=ev['n'],
                                            note=f', "{ev["note"]}"' if ev.get('note') else ''))
         if t == 'contact' and ev.get('how') == 'accepted':
             return self.tell_admins(self.t('accepted_event', lang, name=ev['name'], fp=ev['fp']))
         return None
+
+    def auto_accept(self, ev, lang):
+        """A knock on a listed invite: accept it, greet the newcomer, tell the admins."""
+        r = self.d.ask({'op': 'accept', 'n': ev['n']})
+        if not r.get('ok'):
+            log(f'pukanie {ev.get("name")}: nie przyjeto ({r.get("error")})')
+            return None
+        log(f'przyjeto samoczynnie {r["name"]} ({r["fp"]}), zaproszenie "{ev["invite"]}"')
+        if self.cfg['welcome']:
+            self.d.send(r['name'], self.tag + self.cfg['welcome'])
+        self.tell_admins(self.t('auto_accepted', lang, name=r['name'], fp=r['fp'], invite=ev['invite']))
+        return r['name']
 
     def tell_admins(self, text):
         r = self.d.ask({'op': 'contacts'})
