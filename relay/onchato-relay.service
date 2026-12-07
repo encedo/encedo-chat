@@ -12,13 +12,16 @@
 # WARNING: --pass IS the PeerId. Never change it once the node's address is
 #    published -- every client that cached it would fail. bs1's PeerId is also
 #    compiled into every shipped build.
-# WARNING: in a /dns4/.../http-path/%2Frelay multiaddr, systemd needs %%2F.
-#    The /ip6/... mesh addresses below have no % and need nothing.
+# WARNING: in a /dns4/.../http-path/%2Frelay multiaddr, systemd needs %%2F -
+#    and the mesh addresses below are exactly that.
 #
-# The mesh is ALL-TO-ALL over IPv6 port 9002 (bs1's provider blocks IPv4
-# between its VMs): every node listens on 9002 (--v6-port/--v6-host), dials
-# the other nodes (--peers), and ufw allows 9002 only from their IPv6s:
-#   sudo ufw allow from <OTHER_V6> to any port 9002 proto tcp comment '<other> relay mesh over IPv6'
+# The mesh is ALL-TO-ALL over IPv4, port 443, through each node's own nginx -
+# the same door the clients use (since 2026-12-07). It ran over IPv6 port 9002
+# until bs1's provider lost its IPv6 gateway on 2026-11-18 and bs1 spent 19
+# days as an island; IPv4 between all the nodes works, and needs no firewall
+# rule of its own. Every node still listens on 9002 (--v6-port/--v6-host), a
+# way back if it is ever wanted, but nobody dials it. infra/health/relay-health.sh
+# reports a node down when it has fewer mesh links than --peers for 5 minutes.
 # --siblings is the other nodes' PeerIds: a relay is told everything, a client
 # only its own topics (--leaf-announce), and only a client's topic makes this
 # node carry it (--local-topics-only).
@@ -58,7 +61,7 @@ WantedBy=multi-user.target
 # The nodes today. <PEERS> for a node = the "mesh address" of every OTHER row,
 # space-separated; <SIBLINGS> = their PeerIds, comma-separated.
 #
-# node  PeerId                                                  <V6> (mesh address = /ip6/<V6>/tcp/9002/ws/p2p/<PeerId>)   RAM   <MAX_TOPICS> <MAX_CONNS>
+# node  PeerId                                                  <V6> (mesh address = /dns4/<node>.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/<PeerId>)   RAM   <MAX_TOPICS> <MAX_CONNS>
 # bs1   12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp     2a03:ec41:0:9::cf                                            2 GB  1600  400
 # bs2   12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y     2a01:7e0:0:164::16c                                          1 GB  1600  400
 # bs3   12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5     2a03:b0c0:2:f0:0:1:ed56:d001                                 1 GB  1600  400

@@ -669,7 +669,8 @@ GossipSub. Firefox's profile must sit where a snap can see it
 ## Deploy (onchato.com)
 
 Pieces: the **relays** (bs1 on the web host, bs2 and bs3 on their own VMs,
-every-to-every mesh on 9002; the compiled-in list is `infra/nodes.json`,
+every-to-every mesh over IPv4 443 since 2026-12-07 (`relay/onchato-relay.service`
+says why); the compiled-in list is `infra/nodes.json`,
 refreshable by CID), the **web app**, the **IPFS file store** (separate host,
 `infra/README.md`), and the **tag-driven auto-deploy**. The model is PULL: the
 host builds, nothing is uploaded, no production credential sits in a CI runner.

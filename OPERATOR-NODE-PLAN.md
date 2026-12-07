@@ -20,7 +20,7 @@ One machine, systemd units, installed by `infra/bs-setup.sh` following
 
 | piece | today | port |
 |---|---|---|
-| relay | `relay/relay.mjs`, unit `onchato-relay` (`relay/onchato-relay.service`) | 9001 (behind nginx `/relay`), 9002 IPv6 mesh |
+| relay | `relay/relay.mjs`, unit `onchato-relay` (`relay/onchato-relay.service`) | 9001 (behind nginx `/relay`; our nodes' mesh uses it too, over 443), 9002 IPv6 mesh (other networks; ours only listen) |
 | STUN | `infra/stun/stun.mjs`, unit `onchato-stun` | 3478/udp, **not** behind nginx |
 | nginx | `infra/nginx/relay-node.conf` (+ limits, geoblock, abuse list) | 443 |
 | certificate | certbot, webroot | 80 |

@@ -19,7 +19,8 @@
 #                               --peers/--siblings below or none, and geoblock is off unless asked
 #          --home <url>         where a browser opening the node's name is sent
 #                               (default https://onchato.com, else https://<domain>)
-#          --peers "<ma> ..."   another network's other nodes (IPv6 9002 multiaddrs)
+#          --peers "<ma> ..."   another network's other nodes (their multiaddrs: /dns4/<node>/tcp/443/wss/
+#                               http-path/%%2Frelay/p2p/<id>, or IPv6 9002 ones)
 #          --siblings <ids>     their PeerIds, comma-separated
 #          --geoblock           the sanctions geoblock and abuse list on another network's node
 #                               (always on for onchato.com - RKV policy)
@@ -162,7 +163,9 @@ fi
 PEERS=""; SIBLINGS=""
 while read -r name pid v6 _; do
   [ "$name" = "$short" ] && continue
-  PEERS="$PEERS /ip6/$v6/tcp/9002/ws/p2p/$pid"
+  # Over IPv4 443, through the other node's nginx (relay/onchato-relay.service
+  # says why); %%2F because this lands in a systemd unit.
+  PEERS="$PEERS /dns4/$name.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/$pid"
   SIBLINGS="$SIBLINGS,$pid"
 done < <(table)
 PEERS=${PEERS# }; SIBLINGS=${SIBLINGS#,}
@@ -197,7 +200,8 @@ if [ "$MODE" = check ]; then
     [ -n "$row" ] && ok "listed in the node table: $row" || warn "$short is not in the node table of the template"
   else ok "another network ($DOMAIN): its own key, $( [ -n "$PEERS" ] && echo "mesh: --peers" || echo "a single node")"; fi
 
-  want=$(render_unit | grep '^ExecStart=/' | sed 's|^ExecStart=/usr/bin/node relay.mjs ||' | flags)
+  # The unit file says %% where systemd means %: compare what systemd runs.
+  want=$(render_unit | grep '^ExecStart=/' | sed 's|^ExecStart=/usr/bin/node relay.mjs ||; s|%%|%|g' | flags)
   live=$(systemctl show -p ExecStart --value onchato-relay 2>/dev/null \
     | sed -E 's/.*argv\[\]=\/usr\/bin\/node relay.mjs //; s/ ;.*//' | flags)
   if [ -z "$live" ]; then bad "onchato-relay is not installed"
@@ -217,19 +221,17 @@ if [ "$MODE" = check ]; then
   mm=$(redis-cli config get maxmemory 2>/dev/null | tail -1); mp=$(redis-cli config get maxmemory-policy 2>/dev/null | tail -1)
   [ "$mm" = 67108864 ] && [ "$mp" = volatile-ttl ] && ok "redis 64 MB, volatile-ttl" || warn "redis maxmemory=$mm policy=$mp (want 64 MB, volatile-ttl)"
 
-  estab=$(ss -tn state established '( sport = :9002 or dport = :9002 )' | tail -n +2 | wc -l)
+  # The relay's own count of links to other nodes: the mesh no longer has a
+  # port of its own to count (it shares 443 with the clients).
+  estab=$(curl -s -m 3 http://127.0.0.1:9003/metrics 2>/dev/null | grep -oE '"conns_mesh":[0-9]+' | cut -d: -f2)
   expect=$(table | awk -v n="$short" '$1!=n' | wc -l)
   [ "$OURS" = 1 ] || expect=$(printf '%s\n' $PEERS | grep -c . || true)
   if [ "$expect" = 0 ]; then ok "mesh: a single node, nothing to link"; else
-  [ "$estab" -ge "$expect" ] && ok "mesh: $estab link(s) on 9002, $expect other node(s)" || bad "mesh: $estab link(s) on 9002, expected $expect"
+  [ "${estab:-0}" -ge "$expect" ] && ok "mesh: $estab link(s), $expect other node(s)" || bad "mesh: ${estab:-no metrics on :9003} link(s), expected $expect"
   L9002=$(ss -ltn '( sport = :9002 )' | tail -n +2)
-  [ -n "$L9002" ] && ok "listening on 9002 (mesh)" || bad "not listening on 9002"
+  [ -n "$L9002" ] && ok "listening on 9002 (IPv6, kept as a way back)" || bad "not listening on 9002"
   fi
   UFW=$($SUDO ufw status 2>/dev/null || true)
-  while read -r name _ v6 _; do
-    [ "$name" = "$short" ] && continue
-    printf '%s\n' "$UFW" | grep -q "9002/tcp.*ALLOW.*$v6" && ok "ufw 9002 open to $name ($v6)" || bad "ufw 9002 NOT open to $name ($v6)"
-  done < <(table)
   printf '%s\n' "$UFW" | grep -qE '^9001' && bad "9001 is open in ufw -- a door around nginx" || ok "9001 not exposed"
 
   if [ -f "/etc/letsencrypt/live/$HOST/fullchain.pem" ]; then
@@ -323,7 +325,7 @@ if ! node -v 2>/dev/null | grep -qE '^v(2[2-9]|[3-9][0-9])'; then
 else ok "node $(node -v) already there"; fi
 [ "$NO_CERT" = 1 ] || run "$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -q nginx certbot"
 
-# -- 2. firewall: 22/80/443, 3478/udp, 9002 from the other nodes only ----------
+# -- 2. firewall: 22/80/443, 3478/udp (+ 9002 for another network's IPv6 peers) --
 say "== 2. firewall"
 run "$SUDO ufw default deny incoming"
 run "$SUDO ufw default allow outgoing"
@@ -331,10 +333,8 @@ run "$SUDO ufw allow OpenSSH"
 run "$SUDO ufw allow 80/tcp"
 run "$SUDO ufw allow 443/tcp"
 run "$SUDO ufw allow 3478/udp comment 'STUN'"
-while read -r name _ v6 _; do
-  [ "$name" = "$short" ] && continue
-  run "$SUDO ufw allow from $v6 to any port 9002 proto tcp comment '$name relay mesh over IPv6'"
-done < <(table)
+# Our nodes mesh over 443, already open above; another network's --peers may
+# still be IPv6 9002 addresses, which need their door.
 if [ "$OURS" = 0 ]; then
   for ma in $PEERS; do v6=$(printf '%s' "$ma" | cut -d/ -f3); run "$SUDO ufw allow from $v6 to any port 9002 proto tcp comment 'relay mesh over IPv6'"; done
 fi
@@ -454,9 +454,8 @@ fi
 say "== done on this machine. Next, NOT done by this script:"
 say "1. Check the relay log: the PeerId must be $PID"
 say "     journalctl -u onchato-relay -n 25 --no-pager"
-say "2. On EACH existing node (all-to-all mesh), then restart it:"
-say "     sudo ufw allow from $V6 to any port 9002 proto tcp comment '$short relay mesh over IPv6'"
-say "     sudo sed -i 's|--peers |--peers /ip6/$V6/tcp/9002/ws/p2p/$PID |; s|--siblings |--siblings $PID,|' /etc/systemd/system/onchato-relay.service"
+say "2. On EACH existing node (all-to-all mesh, over 443), then restart it:"
+say "     sudo sed -i 's|--peers |--peers /dns4/$HOST/tcp/443/wss/http-path/%%2Frelay/p2p/$PID |; s|--siblings |--siblings $PID,|' /etc/systemd/system/onchato-relay.service"
 say "3. In the repo: add the row to relay/onchato-relay.service"
 say "     # $short   $PID     $V6   $(( (RAM_MB + 512) / 1024 )) GB  $MAXT  $MAXC"
 say "4. Then: bs-setup.sh --check here, net/light-test.ts and net/second-joiner.ts against it,"

@@ -84,15 +84,14 @@ over loopback — and ufw keeps **9001 closed** as a second lock, so clients
 notice nothing. 3478/udp is the one
 exception to "everything goes through nginx": nginx speaks TCP and STUN is UDP,
 so that service faces the world directly (§4b). Do not open it: an
-open 9001 is a plain-WS door around every limit nginx enforces. The one
-further port is the **mesh: IPv6 9002, open only to the other nodes'
-addresses** (bs1's provider blocks IPv4 between its VMs, so since 2026-09-24
-every node meshes with every other over IPv6):
-
-```bash
-# one line per EXISTING node, with its IPv6 from the table in onchato-relay.service
-sudo ufw allow from 2a03:ec41:0:9::cf to any port 9002 proto tcp comment 'bs1 relay mesh over IPv6'
-```
+open 9001 is a plain-WS door around every limit nginx enforces. The mesh
+between the nodes needs **no port of its own**: since 2026-12-07 every node
+dials every other over IPv4 on 443, through that node's nginx, the same door
+the clients use. (From 2026-09-24 it ran over IPv6 port 9002, opened only to
+the other nodes' addresses; bs1's provider lost its IPv6 gateway on
+2026-11-18 and bs1 was an island for 19 days. IPv4 between all the nodes
+works.) The relay still listens on 9002, a way back that nobody dials, so
+there is nothing to open for it.
 
 ## 2. Node.js 22 LTS
 
@@ -151,7 +150,7 @@ clients, writes no statistics). For a new node:
 ```bash
 cd /opt/github/encedo-chat/relay
 V6=$(ip -6 addr show scope global | awk '/inet6/{print $2}' | cut -d/ -f1 | head -1)
-PEERS="/ip6/2a03:ec41:0:9::cf/tcp/9002/ws/p2p/12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp /ip6/2a01:7e0:0:164::16c/tcp/9002/ws/p2p/12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y /ip6/2a03:b0c0:2:f0:0:1:ed56:d001/tcp/9002/ws/p2p/12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5"
+PEERS="/dns4/bs1.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp /dns4/bs2.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y /dns4/bs3.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5"
 SIBLINGS="12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp,12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y,12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5"
 NODE=${HOST%%.*}; MAXC=400; MAXT=1600          # 1-2 vCPU, measured 2026-09-25; 4+ vCPU: 800 / 3200 until tested
 # (or simply: infra/bs-setup.sh, which does steps 1-6, 4b-4d and the geoblock from the same
@@ -164,18 +163,17 @@ sudo systemctl enable --now onchato-relay
 sudo journalctl -u onchato-relay -n 25 --no-pager
 ```
 
-The mesh addresses are `/ip6/...:9002`, not the public `/dns4/.../wss` ones.
-If you ever put a `/dns4/.../http-path/%2Frelay` multiaddr into `ExecStart`,
-write it `%%2Frelay`: systemd expands `%`. Everywhere else (a shell,
-`nodes.json`, a browser) it is `%2F`.
+The mesh addresses are the nodes' public `/dns4/.../443/wss` ones. In
+`ExecStart` they are written `%%2Frelay`, because systemd expands `%`; everywhere
+else (a shell, `nodes.json`, a browser) it is `%2F`.
 
 **Read the log before going on.** Six lines matter:
 
 ```
 Pass: "bs4.onchato.com" -> PeerId: 12D3KooWNanm...CGKo   <- MUST equal the PeerId from step 0
-  [ok] /ip6/2a03:ec41:0:9::cf/tcp/9002/ws/p2p/12D3KooWP6Sp...     <- mesh to bs1 is up
-  [ok] /ip6/2a01:7e0:0:164::16c/tcp/9002/ws/p2p/12D3KooWJJJt...   <- mesh to bs2 is up
-  [ok] /ip6/2a03:b0c0:2:f0:0:1:ed56:d001/tcp/9002/ws/p2p/...      <- mesh to bs3 is up
+  [ok] /dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frel...      <- mesh to bs1 is up
+  [ok] /dns4/bs2.onchato.com/tcp/443/wss/http-path/%2Frel...      <- mesh to bs2 is up
+  [ok] /dns4/bs3.onchato.com/tcp/443/wss/http-path/%2Frel...      <- mesh to bs3 is up
 [ok] Relay uruchomiony na porcie 9001 (127.0.0.1)
 Tematy: limit 1600 równoczesnych, eviction po 120s ciszy (sweep 30s)
 ```
@@ -359,11 +357,10 @@ start and re-dial any of them it is not connected to, every 10 s. Since
 that after an outage the link comes back from whichever end wakes first, not
 only from the node that happened to be listed as the dialler. On **each
 existing node**: add the new node's mesh address to `--peers` and its PeerId to
-`--siblings`, allow its IPv6 on 9002, restart:
+`--siblings`, restart:
 
 ```bash
-sudo ufw allow from <NEW_V6> to any port 9002 proto tcp comment '<new> relay mesh over IPv6'
-sudo sed -i 's|--peers |--peers /ip6/<NEW_V6>/tcp/9002/ws/p2p/<NEW_PEERID> |; s|--siblings |--siblings <NEW_PEERID>,|' /etc/systemd/system/onchato-relay.service
+sudo sed -i 's|--peers |--peers /dns4/<new>.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/<NEW_PEERID> |; s|--siblings |--siblings <NEW_PEERID>,|' /etc/systemd/system/onchato-relay.service
 sudo systemctl daemon-reload && sudo systemctl restart onchato-relay
 ```
 

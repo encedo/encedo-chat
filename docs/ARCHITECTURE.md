@@ -62,7 +62,7 @@ The relay is one process with everything optional off by default; a node is turn
 
 ```
 node relay.mjs --port 9001 --pass <node>.onchato.com --host <node>.onchato.com
-  --peers <the other two> --v6-port 9002 --v6-host <public IPv6> --siblings <the other two>
+  --peers <the other two, /dns4/<node>/tcp/443/wss/...> --v6-port 9002 --v6-host <public IPv6> --siblings <the other two>
   --local-topics-only --leaf-announce --pick --announce-load
   --max-connections 400 --max-topics 1600 --max-topics-per-peer 150
   --stats 15 --quiet-msgs --stats-redis redis://127.0.0.1:6379 --stats-node <node> --stats-ttl-days 30
@@ -72,7 +72,7 @@ node relay.mjs --port 9001 --pass <node>.onchato.com --host <node>.onchato.com
 | Switch | What it buys |
 |---|---|
 | listen on `127.0.0.1` (the default) | only nginx reaches the WebSocket port; the per-IP limits in front of it cannot be walked around with a direct connection |
-| `--v6-port` / `--siblings` | the inter-node mesh runs over the provider's IPv6 network on its own port; *siblings* are the peers whose subscriptions count as routing, so a client (every one of which arrives from loopback) cannot be mistaken for a node |
+| `--peers` / `--siblings` | the inter-node mesh: every node dials the other two over IPv4 on 443, through their nginx (since 2026-12-07; it ran over IPv6 port 9002, `--v6-port`, until one provider's IPv6 gateway died and left a node an island for 19 days); *siblings* are the peers whose subscriptions count as routing, so a client (every one of which arrives from loopback) cannot be mistaken for a node |
 | `--local-topics-only` | a node carries only the topics its own clients hold, not the whole network's — an observer that dials one node sees one node's share (`SPEC.md` §11.4) |
 | `--leaf-announce` | a client is told only about the topics it holds; a sibling is told everything. Without it every connection received the node's whole topic list (hundreds of kilobytes, a storm on restart) |
 | `--pick` | the light client's stream (`SPEC.md` §13.2) — the default transport since 0.6.24 |
