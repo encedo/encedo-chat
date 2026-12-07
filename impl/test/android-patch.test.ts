@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { patchManifest, patchActivity, patchSoftInput, PERMISSIONS, OPTIONAL_FEATURES, patchIconBackground, RUNNING_STRING, stringsXml } from '../src-tauri/android/patch.mjs'
 
 /**
@@ -218,6 +218,30 @@ test('the camera and the microphone are declared OPTIONAL', () => {
       xml.includes(`<uses-feature android:name="${f}" android:required="false" />`),
       `${f} must be declared optional, or a device without it cannot run the app`)
   }
+})
+
+test('no plugin manifest makes hardware required again', () => {
+  // The app's own <uses-feature required="false"> is not the last word: the
+  // manifest merger keeps "required" if ANY merged manifest asks for it, and a
+  // <uses-feature> with no android:required attribute asks for it. Our vendored
+  // barcode scanner declared camera.any that way, so every APK up to 0.8.18
+  // required a camera, and Google Play would hide the app from devices with
+  // none - while the app's own manifest, the one the test above reads, said
+  // optional. Every plugin manifest in the repo must say so explicitly.
+  const dir = new URL('../src-tauri/plugins/', import.meta.url)
+  const manifests = readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith('AndroidManifest.xml') && !/(^|\/)(build|\.tauri)\//.test(f))
+  assert.ok(manifests.length > 0, 'the plugin manifests were found')
+  let features = 0
+  for (const f of manifests) {
+    const xml = readFileSync(new URL(f, dir), 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    for (const tag of xml.match(/<uses-feature\b[^>]*>/g) ?? []) {
+      features++
+      assert.match(tag, /android:required="false"/, `${f}: ${tag} would make that hardware REQUIRED for the whole app`)
+    }
+  }
+  assert.ok(features > 0, 'the scanner\'s camera feature was seen, so the check is looking at the right files')
 })
 
 test('the keyboard resizes the app instead of sliding it under the status bar', () => {

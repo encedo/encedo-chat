@@ -5,5 +5,10 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <uses-feature android:name="android.hardware.camera.any"/>
+    <!-- onchato: optional. Without android:required this defaults to true, and
+         the manifest merger keeps "required" if ANY manifest says so - which
+         overrode the app's own required="false" (src-tauri/android/patch.mjs)
+         and hid the app on Google Play from every device without a camera.
+         Pinned by test/android-patch.test.ts. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
 </manifest>
