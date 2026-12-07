@@ -40,6 +40,13 @@ jobs:
       - uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: '4.14'
+      # opam installs ProVerif's system dependencies (libgtk2.0-dev and the rest)
+      # with apt, from the index baked into the runner image. That index goes
+      # stale: on 2026-12-07 the mirror no longer had the versions it named (404
+      # on uuid-dev & co.), and the scheduled run failed twice before a single
+      # model ran. A fresh index costs seconds.
+      - name: Refresh the apt index
+        run: sudo apt-get update -q
       - name: Install ProVerif
         run: opam install -y proverif.2.05
       - name: Run every scenario and check its result
