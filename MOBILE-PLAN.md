@@ -220,9 +220,20 @@ the Mac.
   required-reason API in the linked binary (`stat`/`fstat`/`lstat` from Rust's
   std, measured with `nm -u`). `patch.mjs` copies it in and re-runs XcodeGen,
   because `ios build` edits the existing project and never regenerates it.
-- **Export compliance asked per build.** `ITSAppUsesNonExemptEncryption` is
-  `true` in `Info.ios.plist`: E2E with standard algorithms implemented in the
-  app is not one of Apple's exemptions.
+- **Export compliance is left to App Store Connect.** `ITSAppUsesNonExemptEncryption`
+  is absent on purpose: `true` without an approved `ITSEncryptionExportComplianceCode`
+  fails the upload (90592), and `false` would claim an exemption E2E with
+  standard algorithms implemented in the app does not have. App Store Connect
+  asks per build until the answer is settled and written into `Info.ios.plist`.
+- **swift-rs on Xcode 27 needs `llvm-objcopy`** (`rustup component add llvm-tools`).
+  Without it the `@_cdecl` symbols of a Swift plugin stay internal and the
+  release link fails on `_init_plugin_barcode_scanner`; the debug simulator
+  build does not show it. Its own warning says so, in the middle of a build log.
+- **Over SSH the login keychain is locked**, and when it holds the same
+  identity `codesign` picks that copy and fails with `errSecInternalComponent`
+  even though Tauri imported the certificate into a keychain of its own. On the
+  macMini the build puts a throwaway unlocked keychain first in the search list
+  and restores the list afterwards; a CI runner has no second copy.
 
 The signed build uses Tauri's own file-based signing: `IOS_CERTIFICATE` (the
 Apple Distribution .p12, base64), `IOS_CERTIFICATE_PASSWORD`,

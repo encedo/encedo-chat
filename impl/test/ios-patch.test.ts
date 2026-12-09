@@ -97,7 +97,11 @@ test('a project bundles the privacy manifest only with a Resources build file', 
   assert.ok(!privacyInResources(''))
 })
 
-test('the iOS plist answers export compliance, so no build waits on the question', () => {
+test('the iOS plist leaves export compliance to App Store Connect\'s questionnaire', () => {
+  // `true` without an approved compliance code fails the upload (90592);
+  // `false` would claim an exemption the app does not have.
   const plist = readFileSync(new URL('../src-tauri/Info.ios.plist', import.meta.url), 'utf8')
-  assert.equal(after(plist, 'ITSAppUsesNonExemptEncryption'), '<true/>')
+  const keys = [...plist.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1])
+  assert.ok(keys.includes('NSCameraUsageDescription'), 'the key reader sees the keys that are there')
+  assert.ok(!keys.includes('ITSAppUsesNonExemptEncryption'))
 })
