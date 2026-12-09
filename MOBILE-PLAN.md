@@ -257,8 +257,13 @@ certificate in a keychain of its own, so the login keychain's SSH lock
 
 ### Still open
 
-- **No `.github/workflows/ios.yml`.** Until there is one, `patch.mjs` runs only
-  when a human remembers, and the first CI build would ship Tauri's logo again.
+- **The CI leg is written, not yet run.** `desktop.yml`, job `ios-testflight`
+  (2026-12-09): on a version tag it builds, patches, signs, reads the IPA back
+  (version, export answer, iPhone only, privacy manifest, signature) and
+  uploads to TestFlight; a manual run stops before the upload. It needs
+  `IOS_CERTIFICATE`, `IOS_CERTIFICATE_PASSWORD` and `IOS_MOBILE_PROVISION` in
+  the `release` environment and reuses the notarization API key. First real
+  run: a manual one, then the 0.8.20 tag. `test/ios-ci.test.ts` pins the shape.
 - **Nothing tested on a physical device yet** — a paired iPhone is visible from
   the macMini, so this is the next step, not a blocked one.
 - **A white screen on one simulator** (iPhone 17, 2026-12-09) while the iPhone

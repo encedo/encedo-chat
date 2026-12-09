@@ -71,7 +71,12 @@ test('--check reads the internal track and leaves nothing behind', async () => {
 test('the release job: tag only, behind the release environment, both scripts, nothing else holds the key', async () => {
   const { readFileSync } = await import('node:fs')
   const wf = readFileSync(new URL('../../.github/workflows/desktop.yml', import.meta.url), 'utf8')
-  const job = wf.slice(wf.indexOf('\n  play-internal:'))
+  // The job alone: up to the next job key, not to the end of the file - a job
+  // added after it is not this job (ios-testflight, with its own actions).
+  const from = wf.indexOf('\n  play-internal:')
+  const body = wf.indexOf('\n', from + 1)
+  const next = wf.slice(body).search(/\n {2}[A-Za-z0-9_-]+:\n/)
+  const job = next < 0 ? wf.slice(from) : wf.slice(from, body + next + 1)
   assert.ok(job.length > 100, 'the job exists')
   assert.match(job, /\n {4}environment: release\n/, 'the upload key sits behind the reviewer gate')
   assert.match(job, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/, 'only a release tag uploads')

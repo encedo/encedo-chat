@@ -1006,3 +1006,135 @@ jobs:
         run: |
           node scripts/play-upload.mjs --aab "$RUNNER_TEMP/onchato.aab" --name "${GITHUB_REF_NAME#v}" \
             --notes "onchato ${GITHUB_REF_NAME#v}: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"
+
+  # The iPhone app to TestFlight, the iOS twin of play-internal: CI builds,
+  # signs and uploads on a release tag; submitting a build to App Store review
+  # stays a person's click in App Store Connect (the user's call, 2026-12-09).
+  # A manual run (no tag) builds and signs and uploads NOTHING: every upload
+  # uses up its CFBundleVersion (the app version) for good, so a dry run must
+  # not spend one.
+  #
+  # The recipe is the one proven by hand on the macMini for 0.8.19
+  # (MOBILE-PLAN.md, "What App Store Connect would refuse"): a fresh `ios init`,
+  # then src-tauri/ios/patch.mjs - without it the build ships Tauri's logo, no
+  # privacy manifest (ITMS-91053) and an iPad target nobody chose - then
+  # Tauri's file-based signing. `llvm-tools` is there because swift-rs needs
+  # llvm-objcopy on a current Xcode, or the release link fails on
+  # `_init_plugin_barcode_scanner`.
+  #
+  # Secrets in the `release` environment, behind the same reviewer gate as
+  # every other signing key:
+  #   IOS_CERTIFICATE           the Apple Distribution .p12, base64 on one line
+  #   IOS_CERTIFICATE_PASSWORD  its password
+  #   IOS_MOBILE_PROVISION      the App Store provisioning profile, base64
+  # The upload reuses the notarization key: APPLE_API_KEY_P8 (secret) with the
+  # APPLE_API_KEY / APPLE_API_ISSUER variables. The team id is read out of
+  # APPLE_SIGNING_IDENTITY ("... (<TEAMID>)"), one source for both Apple legs.
+  ios-testflight:
+    name: iOS to TestFlight
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.tag == '') }}
+    runs-on: macos-latest
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+
+      - name: Secrets present, team known
+        env:
+          CERT: ${{ secrets.IOS_CERTIFICATE }}
+          CERT_PASS: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_MOBILE_PROVISION }}
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          KEY_ID: ${{ vars.APPLE_API_KEY }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "$CERT" ]      || missing="$missing IOS_CERTIFICATE(secret)"
+          [ -n "$CERT_PASS" ] || missing="$missing IOS_CERTIFICATE_PASSWORD(secret)"
+          [ -n "$PROFILE" ]   || missing="$missing IOS_MOBILE_PROVISION(secret)"
+          [ -n "$P8" ]        || missing="$missing APPLE_API_KEY_P8(secret)"
+          [ -n "$ISSUER" ]    || missing="$missing APPLE_API_ISSUER(variable)"
+          [ -n "$KEY_ID" ]    || missing="$missing APPLE_API_KEY(variable)"
+          if [ -n "$missing" ]; then echo "::error::the iOS build needs:$missing"; exit 1; fi
+          TEAM=$(printf '%s' "$IDENTITY" | sed -nE 's/.*\(([A-Z0-9]{10})\)$/\1/p')
+          test -n "$TEAM" || { echo "::error::no team id in APPLE_SIGNING_IDENTITY ('$IDENTITY')"; exit 1; }
+          echo "APPLE_DEVELOPMENT_TEAM=$TEAM" >> "$GITHUB_ENV"
+          echo "team: $TEAM"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: impl/package-lock.json
+      - run: npm ci
+        working-directory: impl
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+          components: llvm-tools
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: impl/src-tauri
+          key: ios
+
+      # gen/apple is gitignored: generated here, then made ours. patch.mjs
+      # asserts every step and fails rather than ship a half-patched project.
+      - name: Generate the Xcode project and patch it
+        run: |
+          set -euo pipefail
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          npm run tauri -- ios init
+          node src-tauri/ios/patch.mjs src-tauri/gen/apple
+        working-directory: impl
+
+      # Through `npm run`, as on Android: the Xcode project's own build phase
+      # calls `npm run tauri`, one CLI version on both sides.
+      - name: Build and sign the IPA
+        env:
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+        run: npm run tauri -- ios build --target aarch64 --export-method app-store-connect
+        working-directory: impl
+
+      # Read back out of the signed IPA, not assumed from the inputs: each line
+      # is a refusal App Store Connect has already given, or a target nobody chose.
+      - name: The IPA carries what it must
+        run: |
+          set -euo pipefail
+          IPA=impl/src-tauri/gen/apple/build/arm64/onchato.ipa
+          test -f "$IPA" || { echo "::error::no IPA at $IPA"; find impl/src-tauri/gen/apple/build -name '*.ipa'; exit 1; }
+          D="$RUNNER_TEMP/ipa"; rm -rf "$D"; mkdir -p "$D"; (cd "$D" && unzip -q "$GITHUB_WORKSPACE/$IPA")
+          APP="$D/Payload/onchato.app"; PL="$APP/Info.plist"
+          VER=$(node -p "require('./impl/src-tauri/tauri.conf.json').version")
+          test "$(plutil -extract CFBundleShortVersionString raw "$PL")" = "$VER" || { echo "::error::IPA version is not $VER"; exit 1; }
+          test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$PL")" = "false" || { echo "::error::ITSAppUsesNonExemptEncryption is not false"; exit 1; }
+          test "$(plutil -extract UIDeviceFamily json -o - "$PL")" = "[1]" || { echo "::error::UIDeviceFamily is not [1] (iPhone only)"; exit 1; }
+          test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::no PrivacyInfo.xcprivacy in the bundle"; exit 1; }
+          codesign --verify --deep --strict "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E '^(Authority|TeamIdentifier)=' | head -2
+          echo "IPA_PATH=$GITHUB_WORKSPACE/$IPA" >> "$GITHUB_ENV"
+          echo "ok: $VER, iPhone only, export answer false, privacy manifest, signature verifies"
+
+      - name: Upload to TestFlight
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          KEY_ID: ${{ vars.APPLE_API_KEY }}
+        run: |
+          set -euo pipefail
+          K="$RUNNER_TEMP/asc-keys"; mkdir -p "$K"; chmod 700 "$K"
+          printf '%s\n' "$P8" > "$K/AuthKey_$KEY_ID.p8"; chmod 600 "$K/AuthKey_$KEY_ID.p8"
+          export API_PRIVATE_KEYS_DIR="$K"
+          xcrun altool --upload-app -f "$IPA_PATH" -t ios --api-key "$KEY_ID" --api-issuer "$ISSUER"
+          rm -rf "$K"
