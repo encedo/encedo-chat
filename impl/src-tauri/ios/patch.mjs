@@ -6,7 +6,7 @@
  * in that project has to be applied AFTER init, and this is the iOS half of
  * `src-tauri/android/patch.mjs`.
  *
- * It does TWO things, and the list of things it does not do matters as much:
+ * It does THREE things, and the list of things it does not do matters as much:
  *
  *   ICONS. `ios init` writes the template's own AppIcon set and ignores
  *   `src-tauri/icons/ios` entirely, so the app wears **Tauri's logo** on the
@@ -29,6 +29,15 @@
  *   Measured 2026-12-09 (XcodeGen 2.49): the regenerated project lists it under
  *   Resources. The re-run needs macOS; elsewhere it is skipped with a note.
  *
+ *   IPHONE ONLY. XcodeGen gives an iOS application TARGETED_DEVICE_FAMILY
+ *   "1,2" (iPhone and iPad) unless told otherwise, and Tauri has no setting
+ *   for it. A build that declares the iPad cannot be submitted without 13"
+ *   iPad screenshots, and the app has never been laid out or tested on one.
+ *   So the target's settings in project.yml get TARGETED_DEVICE_FAMILY "1"
+ *   before the XcodeGen re-run below, and the regenerated project is checked.
+ *   Xcode writes UIDeviceFamily into the bundle's Info.plist from this build
+ *   setting, which is why it is not a plist key here.
+ *
  *   NOT the Info.plist. Tauri merges `src-tauri/Info.plist` and
  *   `src-tauri/Info.ios.plist` into the bundle itself, at BUILD time (not at
  *   init — an `init` alone leaves a bare plist, which is what makes this look
@@ -50,7 +59,7 @@
  * an Apple toolchain.
  */
 
-import { readdirSync, copyFileSync, statSync, existsSync, readFileSync } from 'node:fs'
+import { readdirSync, copyFileSync, statSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -97,6 +106,29 @@ export function privacyInResources(pbxproj) {
   return /PrivacyInfo\.xcprivacy in Resources \*\/ = \{isa = PBXBuildFile;/.test(pbxproj)
 }
 
+/**
+ * project.yml with the app target limited to the iPhone. The anchor is the
+ * target's own `ENABLE_BITCODE: false` (Tauri's template has it once, in the
+ * target's settings.base); the new line goes beside it at the same indent.
+ * Running it twice changes nothing; a template without the anchor throws.
+ */
+export function iphoneOnly(yml) {
+  if (/^\s+TARGETED_DEVICE_FAMILY:/m.test(yml))
+    return yml.replace(/^(\s+)TARGETED_DEVICE_FAMILY:.*$/m, '$1TARGETED_DEVICE_FAMILY: "1"')
+  const m = yml.match(/^(\s+)ENABLE_BITCODE: false$/m)
+  if (!m) throw new Error('ios family: no `ENABLE_BITCODE: false` in project.yml - has the template changed?')
+  return yml.replace(m[0], `${m[0]}\n${m[1]}TARGETED_DEVICE_FAMILY: "1"`)
+}
+
+/**
+ * True when an Xcode project (project.pbxproj text) builds for the iPhone
+ * only: it names the device family, and every mention is 1.
+ */
+export function iphoneOnlyInProject(pbxproj) {
+  const all = [...pbxproj.matchAll(/TARGETED_DEVICE_FAMILY = ([^;]+);/g)].map((m) => m[1].replace(/"/g, ''))
+  return all.length > 0 && all.every((v) => v === '1')
+}
+
 // ---- file side -------------------------------------------------------------
 if (process.argv[1] && process.argv[1].endsWith('patch.mjs')) {
   const gen = process.argv[2]
@@ -120,12 +152,16 @@ if (process.argv[1] && process.argv[1].endsWith('patch.mjs')) {
   const target = join(gen, 'onchato_iOS')
   if (!existsSync(target)) throw new Error(`ios privacy: ${target} is not there - has the template changed?`)
   copyFileSync(manifest, join(target, 'PrivacyInfo.xcprivacy'))
+
+  const yml = join(gen, 'project.yml')
+  writeFileSync(yml, iphoneOnly(readFileSync(yml, 'utf8')))
   if (process.platform === 'darwin') {
     execFileSync('xcodegen', ['generate', '--quiet'], { cwd: gen, stdio: 'inherit' })
     const pbx = readFileSync(join(gen, 'onchato.xcodeproj', 'project.pbxproj'), 'utf8')
     if (!privacyInResources(pbx)) throw new Error('ios privacy: XcodeGen did not put PrivacyInfo.xcprivacy in the Resources phase')
-    console.log('ios: privacy manifest installed and bundled as a resource')
+    if (!iphoneOnlyInProject(pbx)) throw new Error('ios family: the regenerated project still builds for a device other than the iPhone')
+    console.log('ios: privacy manifest installed and bundled as a resource; iPhone only')
   } else {
-    console.log('ios: privacy manifest copied; XcodeGen skipped (not macOS) - the project does not bundle it yet')
+    console.log('ios: privacy manifest copied, project.yml set to iPhone only; XcodeGen skipped (not macOS) - the project does not carry either yet')
   }
 }

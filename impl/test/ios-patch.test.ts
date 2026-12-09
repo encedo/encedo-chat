@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { planIcons, privacyInResources } from '../src-tauri/ios/patch.mjs'
+import { planIcons, privacyInResources, iphoneOnly, iphoneOnlyInProject } from '../src-tauri/ios/patch.mjs'
 
 /**
  * The 18 names `tauri ios init` writes into AppIcon.appiconset, taken from the
@@ -95,6 +95,28 @@ test('a project bundles the privacy manifest only with a Resources build file', 
   assert.ok(privacyInResources(bundled))
   assert.ok(!privacyInResources(knownOnly), 'a file reference alone does not ship the file')
   assert.ok(!privacyInResources(''))
+})
+
+test('project.yml is limited to the iPhone beside the target\'s own settings', () => {
+  // The shape of Tauri's template (gen/apple/project.yml, tauri-cli 2.12).
+  const yml = [
+    'targets:', '  onchato_iOS:', '    settings:', '      base:',
+    '        ENABLE_BITCODE: false', '        ARCHS: [arm64]', '      groups: [app]', '',
+  ].join('\n')
+  const out = iphoneOnly(yml)
+  assert.match(out, /\n {8}ENABLE_BITCODE: false\n {8}TARGETED_DEVICE_FAMILY: "1"\n {8}ARCHS/)
+  assert.equal(iphoneOnly(out), out, 'a second run changes nothing')
+  assert.match(iphoneOnly(yml.replace('ARCHS: [arm64]', 'TARGETED_DEVICE_FAMILY: "1,2"')), /TARGETED_DEVICE_FAMILY: "1"\n/)
+  assert.throws(() => iphoneOnly('targets:\n  onchato_iOS:\n'), /ENABLE_BITCODE/)
+})
+
+test('a project builds for the iPhone only when every family setting is 1', () => {
+  const one = '\t\t\t\tTARGETED_DEVICE_FAMILY = 1;\n'
+  const both = '\t\t\t\tTARGETED_DEVICE_FAMILY = "1,2";\n'
+  assert.ok(iphoneOnlyInProject(one + one))
+  assert.ok(!iphoneOnlyInProject(both), 'the XcodeGen default is iPhone and iPad')
+  assert.ok(!iphoneOnlyInProject(one + both), 'one configuration left on both is not iPhone only')
+  assert.ok(!iphoneOnlyInProject(''), 'no setting at all proves nothing')
 })
 
 test('the iOS plist leaves export compliance to App Store Connect\'s questionnaire', () => {

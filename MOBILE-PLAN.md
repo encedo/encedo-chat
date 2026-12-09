@@ -220,6 +220,12 @@ the Mac.
   required-reason API in the linked binary (`stat`/`fstat`/`lstat` from Rust's
   std, measured with `nm -u`). `patch.mjs` copies it in and re-runs XcodeGen,
   because `ios build` edits the existing project and never regenerates it.
+- **The iPad, which nobody chose.** XcodeGen gives an iOS app
+  `TARGETED_DEVICE_FAMILY "1,2"`, so the 0.8.19 build declared iPhone AND iPad
+  and App Store Connect asked for 13" iPad screenshots of a layout never tried
+  on one. `patch.mjs` writes `TARGETED_DEVICE_FAMILY: "1"` into the target's
+  settings in `project.yml` before its XcodeGen re-run and checks the
+  regenerated project; Xcode derives `UIDeviceFamily` in the bundle from it.
 - **Export compliance is left to App Store Connect.** `ITSAppUsesNonExemptEncryption`
   is absent on purpose: `true` without an approved `ITSEncryptionExportComplianceCode`
   fails the upload (90592), and `false` would claim an exemption E2E with
