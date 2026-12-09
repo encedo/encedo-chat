@@ -37,3 +37,7 @@ dist.tar.gz
 core-rs/target/
 docs/proverif/mutant/
 __pycache__/
+
+# Written by an iOS build: the Swift copy of the Tauri API a plugin compiles
+# against (the upstream plugin template ignores it too).
+impl/src-tauri/plugins/*/.tauri/
