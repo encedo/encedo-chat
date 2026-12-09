@@ -828,7 +828,7 @@ feature is missing.
 - Groups, files + voice notes over IPFS (§7.5), notifications
   (`lib/notify.ts`), the sealed contact book and storage names (§4.4, §10),
   profile export/import (`lib/migrate.ts`), software profiles (§4.5), the CLI +
-  Docker image, the Tauri desktop (Linux, Windows signed, macOS) + Android + iOS
+  Docker image, the Tauri desktop (Linux, Windows signed, macOS signed + notarized) + Android + iOS
   shells with updater — shipped.
 - Known follow-ups: skipped-key persistence across restarts; the light client's
   stage 3 after battery measurements. The storage migrations of 0.7.34 came out
