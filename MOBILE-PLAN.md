@@ -229,6 +229,11 @@ the Mac.
   Without it the `@_cdecl` symbols of a Swift plugin stay internal and the
   release link fails on `_init_plugin_barcode_scanner`; the debug simulator
   build does not show it. Its own warning says so, in the middle of a build log.
+- **The Info.plist merge only ever ADDS.** Tauri merges `Info.ios.plist` into
+  the generated `gen/apple/onchato_iOS/Info.plist` at every build, and a key
+  removed from our file stays in the generated one. Removing a key means
+  `rm -rf src-tauri/gen/apple`, `ios init` and `patch.mjs` again - the second
+  90592 refusal of 2026-12-09 was exactly that.
 - **Over SSH the login keychain is locked**, and when it holds the same
   identity `codesign` picks that copy and fails with `errSecInternalComponent`
   even though Tauri imported the certificate into a keychain of its own. On the
