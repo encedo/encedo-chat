@@ -76,6 +76,10 @@ test('a manual run switches signing off after patch.mjs, and only then', () => {
   assert.match(ios, /^      SIGNED: \$\{\{ startsWith\(github\.ref, 'refs\/tags\/v'\) \}\}$/m)
   const build = step(ios, 'Build (signed on a tag)') ?? ''
   assert.match(build, /if \[ "\$SIGNED" = true \]; then exit "\$rc"; fi/, 'a failed signed build must fail the job')
+  // An empty IOS_CERTIFICATE is still an order to Tauri; a run step is bash -e.
+  assert.doesNotMatch(build, /^ +IOS_CERTIFICATE: \$\{\{/m, 'the signing variables reach Tauri on every run')
+  assert.match(build, /if \[ "\$SIGNED" = true \]; then\n +export IOS_CERTIFICATE=/)
+  assert.match(build, /set \+e/)
 })
 
 test('desktop bundles: release and every signing step on a tag only, unsigned overlay otherwise', () => {

@@ -1134,13 +1134,24 @@ jobs:
       # calls `npm run tauri`, one CLI version on both sides. Unsigned, the
       # export after the archive fails by design ("No Accounts"); what counts
       # then is the archived app, checked below.
+      #
+      # The IOS_* variables are exported ONLY on a tag. Without the environment
+      # the secrets are empty strings, not absent, and Tauri takes a variable
+      # that exists as an order: it tried to import an empty .p12 and stopped
+      # the first manual run (2026-12-09). `set +e` because a run step is
+      # `bash -e`, which would end the step at the failed export before the
+      # archive is looked at.
       - name: Build (signed on a tag)
         env:
-          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
-          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
-          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+          CERT: ${{ secrets.IOS_CERTIFICATE }}
+          CERT_PASS: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_MOBILE_PROVISION }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
+          if [ "$SIGNED" = true ]; then
+            export IOS_CERTIFICATE="$CERT" IOS_CERTIFICATE_PASSWORD="$CERT_PASS" IOS_MOBILE_PROVISION="$PROFILE"
+          fi
+          unset CERT CERT_PASS PROFILE
           npm run tauri -- ios build --target aarch64 --export-method app-store-connect 2>&1 | tee "$RUNNER_TEMP/ios-build.log"
           rc=${PIPESTATUS[0]}
           if [ "$SIGNED" = true ]; then exit "$rc"; fi
