@@ -244,6 +244,30 @@ test('no plugin manifest makes hardware required again', () => {
   assert.ok(features > 0, 'the scanner\'s camera feature was seen, so the check is looking at the right files')
 })
 
+/** The active lines of a ProGuard/R8 rules file: comments and blank lines dropped, whitespace folded. */
+function proRules(text: string): string {
+  return text.split('\n').map((l) => l.replace(/#.*$/, '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ')
+}
+
+test('the scanner keeps ML Kit\'s registrar constructors through R8', () => {
+  // ML Kit builds its registrars by reflection through their no-argument
+  // constructors; R8 removed them in release builds, ML Kit ran without its
+  // components and the first scan died on a null ("Attempt to read from field
+  // 'ef1 db1.a'...", every release up to 0.8.19). The plugin's consumer rules
+  // are what reach the app's R8 run.
+  const pro = proRules(readFileSync(new URL('../src-tauri/plugins/barcode-scanner/android/consumer-rules.pro', import.meta.url), 'utf8'))
+  assert.ok(pro.includes('-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }'),
+    'the registrars ComponentDiscovery instantiates lose their constructor to R8')
+  assert.ok(pro.includes('-keep class com.google.mlkit.**.*Registrar { <init>(); }'))
+  const gradle = readFileSync(new URL('../src-tauri/plugins/barcode-scanner/android/build.gradle.kts', import.meta.url), 'utf8')
+  assert.match(gradle, /consumerProguardFiles\("consumer-rules\.pro"\)/, 'the rules file is no longer handed to the app')
+})
+
+test('the rules reader ignores a rule that is only in a comment', () => {
+  assert.equal(proRules('# -keep class A { <init>(); }\n\n'), '')
+  assert.equal(proRules('-keep class A {\n    <init>();\n} # why'), '-keep class A { <init>(); }')
+})
+
 test('the keyboard resizes the app instead of sliding it under the status bar', () => {
   // Reported twice (2026-09-25, 2026-09-26): with the keyboard up the whole
   // window was panned and the header disappeared under the status bar. The
