@@ -356,7 +356,14 @@ jobs:
     # So a tagged build now PAUSES until it is approved; a run that is merely
     # waiting is not a hung one. The repair dispatch is unaffected — it skips
     # this job, and `updater-json` names no environment.
-    environment: release
+    #
+    # A manual run from a branch therefore asks for NO environment (2026-12-09):
+    # with `release` named, the ref policy refused every bundle job outright and
+    # the button had been dead since the policy came in. Without it the run gets
+    # no signing secret and builds UNSIGNED - every signing step below is
+    # conditioned on a tag as well, and the updater artifacts are switched off
+    # (tauri.unsigned.conf.json), because they need the minisign key.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     strategy:
       fail-fast: false # one platform failing should not hide the others' artifacts
       matrix:
@@ -490,7 +497,7 @@ jobs:
       # invoked by Tauri for each artifact at the moment it exists, which is the
       # only point where "every copy" is achievable.
       - name: Sign in to Azure
-        if: runner.os == 'Windows' && vars.AZURE_CLIENT_ID != ''
+        if: runner.os == 'Windows' && vars.AZURE_CLIENT_ID != '' && startsWith(github.ref, 'refs/tags/v')
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -507,7 +514,7 @@ jobs:
       # stops mattering; and it keeps stdout and stderr in a file the next step
       # prints. A signing step that cannot say why it failed is not one to keep.
       - name: The signing tool Tauri will call
-        if: runner.os == 'Windows' && vars.AZURE_CLIENT_ID != ''
+        if: runner.os == 'Windows' && vars.AZURE_CLIENT_ID != '' && startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
           dotnet tool install --global sign --prerelease
@@ -554,7 +561,7 @@ jobs:
       # notarizes with the API key and staples, before the .app.tar.gz for the
       # updater is packed - so the update carries the stapled app too.
       - name: Apple signing and notarization
-        if: runner.os == 'macOS' && vars.APPLE_SIGNING_IDENTITY != ''
+        if: runner.os == 'macOS' && vars.APPLE_SIGNING_IDENTITY != '' && startsWith(github.ref, 'refs/tags/v')
         env:
           CERT: ${{ secrets.APPLE_CERTIFICATE }}
           CERT_PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -586,6 +593,14 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "signing as: $IDENTITY"
 
+      # A manual run has no minisign key (it is a `release` secret), and Tauri
+      # refuses to bundle with `createUpdaterArtifacts` on and no private key.
+      # The overlay switches them off for that run only; a tag never sees it.
+      - name: Unsigned run - no updater artifacts
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: echo '{"bundle":{"createUpdaterArtifacts":false}}' > impl/src-tauri/tauri.unsigned.conf.json
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -606,7 +621,7 @@ jobs:
           # The overlay adds `bundle.windows.signCommand` and nothing else, so
           # an unsigned build and a signed one differ by one file that is not
           # read unless it is named here.
-          args: ${{ matrix.args }} ${{ (runner.os == 'Windows' && vars.AZURE_CLIENT_ID != '') && '--config src-tauri/tauri.sign.conf.json' || '' }}
+          args: ${{ matrix.args }} ${{ (runner.os == 'Windows' && vars.AZURE_CLIENT_ID != '' && startsWith(github.ref, 'refs/tags/v')) && '--config src-tauri/tauri.sign.conf.json' || '' }} ${{ !startsWith(github.ref, 'refs/tags/v') && '--config src-tauri/tauri.unsigned.conf.json' || '' }}
           # A tag build publishes a draft release; a manual run just leaves
           # artifacts, so the button is safe to press for a test bundle.
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
@@ -629,7 +644,7 @@ jobs:
       # voice-note button simply never appears (Entitlements.plist). Fails the
       # leg - before the draft is published - rather than shipping it.
       - name: The signed macOS bundle carries what it must
-        if: runner.os == 'macOS' && vars.APPLE_SIGNING_IDENTITY != ''
+        if: runner.os == 'macOS' && vars.APPLE_SIGNING_IDENTITY != '' && startsWith(github.ref, 'refs/tags/v')
         run: |
           app=$(find impl/src-tauri/target -type d -path '*/bundle/macos/onchato.app' | head -1)
           [ -n "$app" ] || { echo "::error::no bundle/macos/onchato.app was produced"; exit 1; }
@@ -670,7 +685,7 @@ jobs:
       # Runs even when the bundle failed — that is the whole point. `sign` writes
       # here through the wrapper, and this is the only place its words survive.
       - name: What the signing tool actually said
-        if: always() && runner.os == 'Windows' && vars.AZURE_CLIENT_ID != ''
+        if: always() && runner.os == 'Windows' && vars.AZURE_CLIENT_ID != '' && startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP "sign.log"
@@ -1010,9 +1025,14 @@ jobs:
   # The iPhone app to TestFlight, the iOS twin of play-internal: CI builds,
   # signs and uploads on a release tag; submitting a build to App Store review
   # stays a person's click in App Store Connect (the user's call, 2026-12-09).
-  # A manual run (no tag) builds and signs and uploads NOTHING: every upload
-  # uses up its CFBundleVersion (the app version) for good, so a dry run must
-  # not spend one.
+  #
+  # A manual run (a branch, no tag) takes no environment and no key: it builds
+  # the same release archive for a device with CODE_SIGNING_ALLOWED=NO, reads
+  # the app back and uploads NOTHING - every upload uses up its
+  # CFBundleVersion (the app version) for good. That run covers everything but
+  # the signature: the runner's Xcode and SDK, the Rust build, the Swift link,
+  # patch.mjs. Measured on the macMini the same day: the unsigned archive
+  # builds and only the export, which needs a signature, fails.
   #
   # The recipe is the one proven by hand on the macMini for 0.8.19
   # (MOBILE-PLAN.md, "What App Store Connect would refuse"): a fresh `ios init`,
@@ -1035,9 +1055,11 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.tag == '') }}
     runs-on: macos-latest
-    environment: release
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     permissions:
       contents: read
+    env:
+      SIGNED: ${{ startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v5
         with: { submodules: recursive }
@@ -1053,14 +1075,18 @@ jobs:
           KEY_ID: ${{ vars.APPLE_API_KEY }}
         run: |
           set -euo pipefail
-          missing=""
-          [ -n "$CERT" ]      || missing="$missing IOS_CERTIFICATE(secret)"
-          [ -n "$CERT_PASS" ] || missing="$missing IOS_CERTIFICATE_PASSWORD(secret)"
-          [ -n "$PROFILE" ]   || missing="$missing IOS_MOBILE_PROVISION(secret)"
-          [ -n "$P8" ]        || missing="$missing APPLE_API_KEY_P8(secret)"
-          [ -n "$ISSUER" ]    || missing="$missing APPLE_API_ISSUER(variable)"
-          [ -n "$KEY_ID" ]    || missing="$missing APPLE_API_KEY(variable)"
-          if [ -n "$missing" ]; then echo "::error::the iOS build needs:$missing"; exit 1; fi
+          if [ "$SIGNED" = true ]; then
+            missing=""
+            [ -n "$CERT" ]      || missing="$missing IOS_CERTIFICATE(secret)"
+            [ -n "$CERT_PASS" ] || missing="$missing IOS_CERTIFICATE_PASSWORD(secret)"
+            [ -n "$PROFILE" ]   || missing="$missing IOS_MOBILE_PROVISION(secret)"
+            [ -n "$P8" ]        || missing="$missing APPLE_API_KEY_P8(secret)"
+            [ -n "$ISSUER" ]    || missing="$missing APPLE_API_ISSUER(variable)"
+            [ -n "$KEY_ID" ]    || missing="$missing APPLE_API_KEY(variable)"
+            if [ -n "$missing" ]; then echo "::error::the iOS build needs:$missing"; exit 1; fi
+          else
+            echo "manual run: unsigned build, nothing uploaded"
+          fi
           TEAM=$(printf '%s' "$IDENTITY" | sed -nE 's/.*\(([A-Z0-9]{10})\)$/\1/p')
           test -n "$TEAM" || { echo "::error::no team id in APPLE_SIGNING_IDENTITY ('$IDENTITY')"; exit 1; }
           echo "APPLE_DEVELOPMENT_TEAM=$TEAM" >> "$GITHUB_ENV"
@@ -1088,42 +1114,68 @@ jobs:
 
       # gen/apple is gitignored: generated here, then made ours. patch.mjs
       # asserts every step and fails rather than ship a half-patched project.
+      # The unsigned switch is added AFTER it and only for a manual run, so the
+      # project a tag signs is exactly the one patch.mjs left.
       - name: Generate the Xcode project and patch it
         run: |
           set -euo pipefail
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           npm run tauri -- ios init
           node src-tauri/ios/patch.mjs src-tauri/gen/apple
+          if [ "$SIGNED" != true ]; then
+            Y=src-tauri/gen/apple/project.yml
+            sed -i '' -E 's/^( +)TARGETED_DEVICE_FAMILY: "1"$/&\n\1CODE_SIGNING_ALLOWED: NO/' "$Y"
+            grep -q 'CODE_SIGNING_ALLOWED: NO' "$Y" || { echo "::error::could not switch signing off in $Y"; exit 1; }
+            (cd src-tauri/gen/apple && xcodegen generate --quiet)
+          fi
         working-directory: impl
 
       # Through `npm run`, as on Android: the Xcode project's own build phase
-      # calls `npm run tauri`, one CLI version on both sides.
-      - name: Build and sign the IPA
+      # calls `npm run tauri`, one CLI version on both sides. Unsigned, the
+      # export after the archive fails by design ("No Accounts"); what counts
+      # then is the archived app, checked below.
+      - name: Build (signed on a tag)
         env:
           IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
-        run: npm run tauri -- ios build --target aarch64 --export-method app-store-connect
+        run: |
+          set -uo pipefail
+          npm run tauri -- ios build --target aarch64 --export-method app-store-connect 2>&1 | tee "$RUNNER_TEMP/ios-build.log"
+          rc=${PIPESTATUS[0]}
+          if [ "$SIGNED" = true ]; then exit "$rc"; fi
+          grep -qE '\*\* (ARCHIVE|BUILD) SUCCEEDED \*\*' "$RUNNER_TEMP/ios-build.log" \
+            || { echo "::error::the unsigned build did not get as far as the archive"; exit 1; }
+          echo "unsigned: archive built, export skipped (exit $rc expected)"
         working-directory: impl
 
-      # Read back out of the signed IPA, not assumed from the inputs: each line
+      # Read back out of what was built, not assumed from the inputs: each line
       # is a refusal App Store Connect has already given, or a target nobody chose.
-      - name: The IPA carries what it must
+      - name: The app carries what it must
         run: |
           set -euo pipefail
-          IPA=impl/src-tauri/gen/apple/build/arm64/onchato.ipa
-          test -f "$IPA" || { echo "::error::no IPA at $IPA"; find impl/src-tauri/gen/apple/build -name '*.ipa'; exit 1; }
-          D="$RUNNER_TEMP/ipa"; rm -rf "$D"; mkdir -p "$D"; (cd "$D" && unzip -q "$GITHUB_WORKSPACE/$IPA")
-          APP="$D/Payload/onchato.app"; PL="$APP/Info.plist"
+          B=impl/src-tauri/gen/apple/build
+          if [ "$SIGNED" = true ]; then
+            IPA="$B/arm64/onchato.ipa"
+            test -f "$IPA" || { echo "::error::no IPA at $IPA"; find "$B" -name '*.ipa'; exit 1; }
+            D="$RUNNER_TEMP/ipa"; rm -rf "$D"; mkdir -p "$D"; (cd "$D" && unzip -q "$GITHUB_WORKSPACE/$IPA")
+            APP="$D/Payload/onchato.app"
+            echo "IPA_PATH=$GITHUB_WORKSPACE/$IPA" >> "$GITHUB_ENV"
+          else
+            APP="$B/onchato_iOS.xcarchive/Products/Applications/onchato.app"
+            test -d "$APP" || { echo "::error::no archived app at $APP"; find "$B" -maxdepth 5 -name '*.app'; exit 1; }
+          fi
+          PL="$APP/Info.plist"
           VER=$(node -p "require('./impl/src-tauri/tauri.conf.json').version")
-          test "$(plutil -extract CFBundleShortVersionString raw "$PL")" = "$VER" || { echo "::error::IPA version is not $VER"; exit 1; }
+          test "$(plutil -extract CFBundleShortVersionString raw "$PL")" = "$VER" || { echo "::error::app version is not $VER"; exit 1; }
           test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$PL")" = "false" || { echo "::error::ITSAppUsesNonExemptEncryption is not false"; exit 1; }
           test "$(plutil -extract UIDeviceFamily json -o - "$PL")" = "[1]" || { echo "::error::UIDeviceFamily is not [1] (iPhone only)"; exit 1; }
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::no PrivacyInfo.xcprivacy in the bundle"; exit 1; }
-          codesign --verify --deep --strict "$APP"
-          codesign -dv "$APP" 2>&1 | grep -E '^(Authority|TeamIdentifier)=' | head -2
-          echo "IPA_PATH=$GITHUB_WORKSPACE/$IPA" >> "$GITHUB_ENV"
-          echo "ok: $VER, iPhone only, export answer false, privacy manifest, signature verifies"
+          if [ "$SIGNED" = true ]; then
+            codesign --verify --deep --strict "$APP"
+            codesign -dv "$APP" 2>&1 | grep -E '^(Authority|TeamIdentifier)=' | head -2
+          fi
+          echo "ok: $VER, iPhone only, export answer false, privacy manifest, signed=$SIGNED"
 
       - name: Upload to TestFlight
         if: startsWith(github.ref, 'refs/tags/v')

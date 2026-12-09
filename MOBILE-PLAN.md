@@ -260,7 +260,11 @@ certificate in a keychain of its own, so the login keychain's SSH lock
 - **The CI leg is written, not yet run.** `desktop.yml`, job `ios-testflight`
   (2026-12-09): on a version tag it builds, patches, signs, reads the IPA back
   (version, export answer, iPhone only, privacy manifest, signature) and
-  uploads to TestFlight; a manual run stops before the upload. It needs
+  uploads to TestFlight. A manual run from a branch takes no environment and
+  no key: it archives the same release build for a device with
+  `CODE_SIGNING_ALLOWED=NO` (added to project.yml after patch.mjs), checks the
+  archived app and uploads nothing - everything but the signature is tested
+  (measured on the macMini: the archive builds, only the export fails). It needs
   `IOS_CERTIFICATE`, `IOS_CERTIFICATE_PASSWORD` and `IOS_MOBILE_PROVISION` in
   the `release` environment and reuses the notarization API key. First real
   run: a manual one, then the 0.8.20 tag. `test/ios-ci.test.ts` pins the shape.
