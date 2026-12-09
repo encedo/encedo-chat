@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The app's privacy manifest. App Store Connect refuses an upload that calls a
+  "required reason" API without declaring why (ITMS-91053). Copied into the
+  generated project by `ios/patch.mjs`, which also makes XcodeGen list it as a
+  bundle resource; Tauri has no setting for it.
+
+  No tracking, no tracking domains, no collected data types: nothing leaves the
+  device except end-to-end encrypted traffic the operator cannot read, and the
+  optional feedback form a person fills in themselves.
+
+  The one required-reason API, measured in the linked iOS binary (`nm -u`,
+  2026-12-09): stat / fstat / fstatat / lstat, from Rust's std::fs. Category
+  FileTimestamp, reason C617.1: timestamps of files inside the app's own
+  container. Re-check the release binary when a dependency changes - Apple's
+  list is in "Describing use of required reason API".
+-->
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyTracking</key>
+  <false/>
+  <key>NSPrivacyTrackingDomains</key>
+  <array/>
+  <key>NSPrivacyCollectedDataTypes</key>
+  <array/>
+  <key>NSPrivacyAccessedAPITypes</key>
+  <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array>
+        <string>C617.1</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

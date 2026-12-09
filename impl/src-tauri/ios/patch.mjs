@@ -6,7 +6,7 @@
  * in that project has to be applied AFTER init, and this is the iOS half of
  * `src-tauri/android/patch.mjs`.
  *
- * It does ONE thing, and the list of things it does not do matters as much:
+ * It does TWO things, and the list of things it does not do matters as much:
  *
  *   ICONS. `ios init` writes the template's own AppIcon set and ignores
  *   `src-tauri/icons/ios` entirely, so the app wears **Tauri's logo** on the
@@ -17,6 +17,17 @@
  *   ("the app on the home screen wears Tauri's logo") and was fixed the same
  *   way. Nothing fails, nothing is logged, and the only place it shows is a
  *   home screen — which is why it needs a check that throws.
+ *
+ *   THE PRIVACY MANIFEST. App Store Connect refuses an upload that calls a
+ *   "required reason" API without `PrivacyInfo.xcprivacy` in the bundle
+ *   (ITMS-91053), and Tauri has no setting for one. The tracked file is
+ *   `ios/PrivacyInfo.xcprivacy`; it is copied into `onchato_iOS/`, which
+ *   project.yml lists as a source, and XcodeGen is re-run so the file becomes a
+ *   bundle RESOURCE - `ios init` ran XcodeGen before this script, and
+ *   `ios build` edits the existing project without regenerating it, so a file
+ *   dropped in afterwards would sit beside the project and never ship.
+ *   Measured 2026-12-09 (XcodeGen 2.49): the regenerated project lists it under
+ *   Resources. The re-run needs macOS; elsewhere it is skipped with a note.
  *
  *   NOT the Info.plist. Tauri merges `src-tauri/Info.plist` and
  *   `src-tauri/Info.ios.plist` into the bundle itself, at BUILD time (not at
@@ -39,7 +50,8 @@
  * an Apple toolchain.
  */
 
-import { readdirSync, copyFileSync, statSync, existsSync } from 'node:fs'
+import { readdirSync, copyFileSync, statSync, existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -76,6 +88,15 @@ export function planIcons(ours, generated) {
   return theirs
 }
 
+/**
+ * True when an Xcode project (project.pbxproj text) bundles the privacy
+ * manifest: a build file for it in a Resources phase. A file reference alone
+ * is not enough - that is what a file the project merely knows about looks like.
+ */
+export function privacyInResources(pbxproj) {
+  return /PrivacyInfo\.xcprivacy in Resources \*\/ = \{isa = PBXBuildFile;/.test(pbxproj)
+}
+
 // ---- file side -------------------------------------------------------------
 if (process.argv[1] && process.argv[1].endsWith('patch.mjs')) {
   const gen = process.argv[2]
@@ -94,4 +115,17 @@ if (process.argv[1] && process.argv[1].endsWith('patch.mjs')) {
   }
 
   console.log(`ios: ${names.length} icon file(s) installed over the template's`)
+
+  const manifest = join(here, 'PrivacyInfo.xcprivacy')
+  const target = join(gen, 'onchato_iOS')
+  if (!existsSync(target)) throw new Error(`ios privacy: ${target} is not there - has the template changed?`)
+  copyFileSync(manifest, join(target, 'PrivacyInfo.xcprivacy'))
+  if (process.platform === 'darwin') {
+    execFileSync('xcodegen', ['generate', '--quiet'], { cwd: gen, stdio: 'inherit' })
+    const pbx = readFileSync(join(gen, 'onchato.xcodeproj', 'project.pbxproj'), 'utf8')
+    if (!privacyInResources(pbx)) throw new Error('ios privacy: XcodeGen did not put PrivacyInfo.xcprivacy in the Resources phase')
+    console.log('ios: privacy manifest installed and bundled as a resource')
+  } else {
+    console.log('ios: privacy manifest copied; XcodeGen skipped (not macOS) - the project does not bundle it yet')
+  }
 }

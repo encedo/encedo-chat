@@ -66,6 +66,16 @@
       </array>
     </dict>
   </dict>
+  <!--
+    Export compliance, answered here so App Store Connect does not ask on
+    every build. True because it is true: end-to-end encryption with standard
+    algorithms (X25519, ML-KEM-768, AEAD) implemented in the app, not only the
+    operating system's own TLS - none of Apple's exemptions covers that. The
+    legal follow-ups (mass-market classification, France) are the operator's,
+    not the build's. Changing the answer is one line and the next build.
+  -->
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <true/>
   <key>NSCameraUsageDescription</key>
   <string>onchato uzywa aparatu tylko do zeskanowania kodu QR kontaktu. Obraz nie jest nigdzie zapisywany ani wysylany.</string>
 </dict>

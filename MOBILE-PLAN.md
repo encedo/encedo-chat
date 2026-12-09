@@ -209,13 +209,39 @@ screen). Unit-tested against the real generated file list in
 `test/ios-patch.test.ts`, so a template change breaks on a laptop rather than on
 the Mac.
 
+### What App Store Connect would refuse, and is fixed (2026-12-09)
+
+- **An icon with an alpha channel.** `tauri icon` writes the iOS set as RGBA
+  even where it flattened `bg_color` under it; `scripts/ios-icons-opaque.mjs`
+  (run by `make icons-app`) flattens it to RGB. `test/ios-patch.test.ts`
+  checks the committed set.
+- **No privacy manifest** (ITMS-91053). `src-tauri/ios/PrivacyInfo.xcprivacy`:
+  no tracking, no collected data, file timestamps for reason C617.1 - the one
+  required-reason API in the linked binary (`stat`/`fstat`/`lstat` from Rust's
+  std, measured with `nm -u`). `patch.mjs` copies it in and re-runs XcodeGen,
+  because `ios build` edits the existing project and never regenerates it.
+- **Export compliance asked per build.** `ITSAppUsesNonExemptEncryption` is
+  `true` in `Info.ios.plist`: E2E with standard algorithms implemented in the
+  app is not one of Apple's exemptions.
+
+The signed build uses Tauri's own file-based signing: `IOS_CERTIFICATE` (the
+Apple Distribution .p12, base64), `IOS_CERTIFICATE_PASSWORD`,
+`IOS_MOBILE_PROVISION` (the App Store profile, base64) and
+`tauri ios build --export-method app-store-connect`. Tauri puts the
+certificate in a keychain of its own, so the login keychain's SSH lock
+(`errSecInternalComponent`) does not apply - the same path a CI runner takes.
+`CFBundleVersion` is the app version (`0.8.19`), so one upload per version;
+`bundle.iOS.bundleVersion` exists for a second one.
+
 ### Still open
 
 - **No `.github/workflows/ios.yml`.** Until there is one, `patch.mjs` runs only
   when a human remembers, and the first CI build would ship Tauri's logo again.
 - **Nothing tested on a physical device yet** — a paired iPhone is visible from
   the macMini, so this is the next step, not a blocked one.
-- **No release plumbing**: signing, `latest.json`, export compliance.
+- **A white screen on one simulator** (iPhone 17, 2026-12-09) while the iPhone
+  18 Pro Max simulator on iOS 27.2 reaches sign-in with the same build. Not
+  understood; check on a device before calling it a simulator quirk.
 
 ---
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
-import { planIcons } from '../src-tauri/ios/patch.mjs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { planIcons, privacyInResources } from '../src-tauri/ios/patch.mjs'
 
 /**
  * The 18 names `tauri ios init` writes into AppIcon.appiconset, taken from the
@@ -49,4 +49,55 @@ test('an icon of ours the template never references stops the build too', () => 
 test('an empty side is a broken checkout, not an empty plan', () => {
   assert.throws(() => planIcons([], GENERATED), /icons\/ios holds no \.png/)
   assert.throws(() => planIcons(['AppIcon-20x20@1x.png'], ['Contents.json']), /appiconset holds no \.png/)
+})
+
+// ---- App Store Connect's refusals, checked before an upload finds them ------
+
+const ICONS = new URL('../src-tauri/icons/ios/', import.meta.url)
+/** PNG colour type, byte 25 of the file: 2 = RGB, 6 = RGBA. */
+const colourType = (buf: Buffer) => buf[25]
+
+test('every iOS icon is opaque RGB - App Store Connect refuses an alpha channel', () => {
+  const pngs = readdirSync(ICONS).filter((n) => n.endsWith('.png'))
+  assert.ok(pngs.length >= 18)
+  for (const n of pngs) {
+    const buf = readFileSync(new URL(n, ICONS))
+    assert.equal(buf.subarray(1, 4).toString(), 'PNG', `${n} is not a PNG`)
+    assert.equal(colourType(buf), 2, `${n} has colour type ${colourType(buf)}, not RGB - run scripts/ios-icons-opaque.mjs`)
+  }
+})
+
+test('the colour-type check reads an RGBA file as RGBA', () => {
+  // The negative half: the byte the check reads really is the colour type.
+  const rgba = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex')
+  assert.equal(colourType(rgba), 6)
+})
+
+const PRIVACY = readFileSync(new URL('../src-tauri/ios/PrivacyInfo.xcprivacy', import.meta.url), 'utf8')
+/** The value element right after a <key> in a flat plist. */
+const after = (xml: string, key: string) => xml.match(new RegExp(`<key>${key}</key>\\s*(<[^>]+/>|<(\\w+)>[\\s\\S]*?</\\2>)`))?.[1]
+
+test('the privacy manifest declares no tracking, no collected data, and why it reads file timestamps', () => {
+  assert.equal(after(PRIVACY, 'NSPrivacyTracking'), '<false/>')
+  assert.equal(after(PRIVACY, 'NSPrivacyTrackingDomains'), '<array/>')
+  assert.equal(after(PRIVACY, 'NSPrivacyCollectedDataTypes'), '<array/>')
+  assert.match(PRIVACY, /<string>NSPrivacyAccessedAPICategoryFileTimestamp<\/string>\s*<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>\s*<string>C617\.1<\/string>/)
+})
+
+test('the plist reader finds what is there and nothing that is not', () => {
+  assert.equal(after('<key>A</key><true/>', 'A'), '<true/>')
+  assert.equal(after('<key>A</key><true/>', 'B'), undefined)
+})
+
+test('a project bundles the privacy manifest only with a Resources build file', () => {
+  const bundled = '\t\t62111DA0A63CFBF9B4C47817 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B76E677B9D8AE36179462E41 /* PrivacyInfo.xcprivacy */; };'
+  const knownOnly = '\t\tB76E677B9D8AE36179462E41 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };'
+  assert.ok(privacyInResources(bundled))
+  assert.ok(!privacyInResources(knownOnly), 'a file reference alone does not ship the file')
+  assert.ok(!privacyInResources(''))
+})
+
+test('the iOS plist answers export compliance, so no build waits on the question', () => {
+  const plist = readFileSync(new URL('../src-tauri/Info.ios.plist', import.meta.url), 'utf8')
+  assert.equal(after(plist, 'ITSAppUsesNonExemptEncryption'), '<true/>')
 })

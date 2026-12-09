@@ -15,6 +15,9 @@ icons:
 # Run `make icons` first - this consumes what it writes.
 icons-app: icons
 	cd impl && npx tauri icon ../assets/icon/tauri-src/icon.json -o src-tauri/icons
+	# App Store Connect refuses an iOS icon with an alpha channel; tauri icon
+	# writes RGBA even where it flattened bg_color under the set.
+	node scripts/ios-icons-opaque.mjs impl/src-tauri/icons/ios
 
 # The set is reproducible from the script, so throwing it away costs one build.
 clean-icons:
