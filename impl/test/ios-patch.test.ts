@@ -119,11 +119,12 @@ test('a project builds for the iPhone only when every family setting is 1', () =
   assert.ok(!iphoneOnlyInProject(''), 'no setting at all proves nothing')
 })
 
-test('the iOS plist leaves export compliance to App Store Connect\'s questionnaire', () => {
+test('the iOS plist carries the export answer App Store Connect recorded: false', () => {
   // `true` without an approved compliance code fails the upload (90592);
-  // `false` would claim an exemption the app does not have.
-  const plist = readFileSync(new URL('../src-tauri/Info.ios.plist', import.meta.url), 'utf8')
-  const keys = [...plist.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1])
+  // `false` is what the questionnaire produced for 0.8.19 (2026-12-09).
+  const plist = readFileSync(new URL('../src-tauri/Info.ios.plist', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+  const keys = [...plist.matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1])
   assert.ok(keys.includes('NSCameraUsageDescription'), 'the key reader sees the keys that are there')
-  assert.ok(!keys.includes('ITSAppUsesNonExemptEncryption'))
+  assert.equal(after(plist, 'ITSAppUsesNonExemptEncryption'), '<false/>')
+  assert.equal(keys.filter((k) => k === 'ITSAppUsesNonExemptEncryption').length, 1)
 })

@@ -226,11 +226,11 @@ the Mac.
   on one. `patch.mjs` writes `TARGETED_DEVICE_FAMILY: "1"` into the target's
   settings in `project.yml` before its XcodeGen re-run and checks the
   regenerated project; Xcode derives `UIDeviceFamily` in the bundle from it.
-- **Export compliance is left to App Store Connect.** `ITSAppUsesNonExemptEncryption`
-  is absent on purpose: `true` without an approved `ITSEncryptionExportComplianceCode`
-  fails the upload (90592), and `false` would claim an exemption E2E with
-  standard algorithms implemented in the app does not have. App Store Connect
-  asks per build until the answer is settled and written into `Info.ios.plist`.
+- **Export compliance is answered in `Info.ios.plist`: `false`.** That is what
+  App Store Connect's questionnaire recorded for 0.8.19 (standard algorithms,
+  not distributed in France; `usesNonExemptEncryption = false`), and declaring
+  it spares every later build the same questionnaire. `true` without an
+  approved `ITSEncryptionExportComplianceCode` fails the upload (90592).
 - **swift-rs on Xcode 27 needs `llvm-objcopy`** (`rustup component add llvm-tools`).
   Without it the `@_cdecl` symbols of a Swift plugin stay internal and the
   release link fails on `_init_plugin_barcode_scanner`; the debug simulator

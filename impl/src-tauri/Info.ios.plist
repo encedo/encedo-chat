@@ -67,15 +67,17 @@
     </dict>
   </dict>
   <!--
-    Export compliance is deliberately NOT answered here. The app uses
-    end-to-end encryption with standard algorithms (X25519, ML-KEM-768, AEAD)
-    implemented in the app, so `false` (exempt) is not ours to claim, and
-    App Store Connect reads `true` as "documentation approved, here is its
-    code": an upload with `true` and no ITSEncryptionExportComplianceCode is
-    refused (error 90592, measured 2026-12-09). Without the key App Store
-    Connect asks its questionnaire per build; once the answer is settled, put
-    the value it implies here.
+    Export compliance: the answer App Store Connect's own questionnaire gave.
+    The app implements standard algorithms (X25519, ML-KEM-768, AEAD) for end-
+    to-end encryption; answered that way, and "not distributed in France", for
+    build 0.8.19 on 2026-12-09, App Store Connect recorded
+    usesNonExemptEncryption = false. Declaring it here spares every later build
+    the same questionnaire. Change it only together with a new answer there:
+    `true` with no ITSEncryptionExportComplianceCode fails the upload (error
+    90592, measured the same day).
   -->
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
   <key>NSCameraUsageDescription</key>
   <string>onchato uzywa aparatu tylko do zeskanowania kodu QR kontaktu. Obraz nie jest nigdzie zapisywany ani wysylany.</string>
 </dict>
