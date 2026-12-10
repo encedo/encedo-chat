@@ -28,6 +28,8 @@
  *   <- {"ok":true,"id":"...","label":"bot","expires":...,"link":"https://..."}   (listened on at once)
  *   -> {"op":"invite-revoke","id":"..."}
  *   <- {"ok":true,"label":"bot"}
+ *   -> {"op":"ring","to":"ewa"}
+ *   <- {"ok":true,"status":"sent","to":"ewa"}   (or soon / expired / gone / failed / none / off - cli/ring.ts)
  *   -> {"op":"knocks"}
  *   <- {"ok":true,"knocks":[{"n":1,"name":"Ewa","fp":"...","note":"...","invite":"biuro"}]}
  *   -> {"op":"accept","n":1}    -> {"op":"ignore","n":1}
@@ -132,6 +134,11 @@ function handle(hub: Hub, sock: Socket, log: (m: string) => void, queue?: Queue)
         const i = await hub.inviteRevoke(req.id)
         log(`wycofano zaproszenie „${i.label}”`)
         reply({ ok: true, label: i.label })
+      } else if (req.op === 'ring') {
+        if (typeof req.to !== 'string') throw new Error('ring potrzebuje "to"')
+        const r = await hub.ring(req.to)
+        log(`dzwonek -> ${r.to}: ${r.status}`)
+        reply({ ok: true, ...r })
       } else if (req.op === 'knocks') {
         reply({ ok: true, knocks: (hub.desk?.list() ?? []).map((k) => ({ n: k.n, name: k.name, fp: k.fp, note: k.note, invite: k.inv.label })) })
       } else if (req.op === 'accept' || req.op === 'ignore') {

@@ -337,6 +337,7 @@ The status bar:
 | `/react <emoji>` | react to the other person's last message |
 | `/verify` | safety number of this conversation |
 | `/invite` | your identity link |
+| `/ring [contact\|no]` | ring the contact's phone (section 8, "The bell"); in a conversation window `/ring` alone |
 | `/send <path>` | send a file (section 8, "Files") |
 | `/get [id]` | save a received file (without an id — the last one in this window) |
 | `/knocks` · `/accept N` · `/ignore N` | knocks on your invites (section 5) |
@@ -535,6 +536,39 @@ onchato-cli get rMS5 --dir ~/przyjete            # save a file the daemon receiv
 - The `file` event in `listen --json` does not contain the key — only the process
   that received the file knows the key (the daemon or `listen` itself).
 
+### The bell
+
+A phone app asleep or closed does not see a message: the network stores
+nothing. A contact can let you **ring** their phone (SPEC 7.6): they tick
+„Pozwól … dzwonić na ten telefon” in the app's contact window, and their phone
+hands you a grant over your 1:1 conversation. The terminal keeps it (sealed in
+the store, like the app) and says so: `-!- ewa pozwala do siebie dzwonić`.
+Then:
+
+```sh
+onchato-cli ring ewa          # 0 = rang, 3 = did not (the reason on stderr; --json for scripts)
+```
+
+The phone shows **„Ktoś dzwoni”** - no name, no text - and the conversation
+starts when they open the app. The terminal rings, it is never rung: only a
+phone can be. A bot that rings when its message waits:
+
+```sh
+onchato-cli send admin "$msg" --wait 20 || onchato-cli ring admin
+```
+
+| status | meaning |
+|---|---|
+| `sent` | the broker passed it to Google FCM (code 0) |
+| `soon` | rung less than 2 minutes ago - per contact, counted here and at the broker |
+| `none` | this contact gave you no grant, or it ran out (7 days; it renews while you talk) |
+| `expired` · `gone` | the broker refused it, or they switched the bell off: the grant is dropped |
+| `failed` | the broker or Google did not answer: try again, the turn is not used up |
+| `off` | this network has no bell (only the built-in one has) |
+
+The grant is received only by an open conversation, so a script without a
+daemon never gets one: run the daemon (or `chat`) when they give it.
+
 ### Notification queue
 
 The network stores nothing, so a notification for someone who is offline waits
@@ -583,6 +617,7 @@ Without the daemon there is no queue: `--key` and `--ttl` then change nothing.
 | `onchato-cli send <contact\|group> <text \| -> [--wait s] [--ttl 24h] [--key k] [--json]` | a single message (section 8) |
 | `onchato-cli queue [--json]` | what is waiting in the daemon's queue |
 | `onchato-cli send-file <contact> <file> [--wait s] [--json]` | a file (the store keeps it about 5 min) |
+| `onchato-cli ring <contact> [--json]` | ring the contact's phone, if they allowed it (section 8, "The bell") |
 | `onchato-cli listen [--json] [--save-files <dir>]` | with `--save-files` saves incoming files at once |
 | `onchato-cli get <id> [--dir <dir>]` | save a file received by the daemon |
 | `onchato-cli daemon` | daemon with a local socket |
@@ -594,7 +629,7 @@ Without the daemon there is no queue: `--key` and `--ttl` then change nothing.
 |---|---|
 | `0` | OK |
 | `1` | error (message on stderr: wrong password, no such contact, no terminal…) |
-| `3` | `send`: not delivered in time — waiting in the daemon's queue (or merged with a waiting one); without the daemon it is lost (section 8) |
+| `3` | `send`: not delivered in time — waiting in the daemon's queue (or merged with a waiting one); without the daemon it is lost (section 8). `ring`: did not ring (`--json` says why) |
 | `4` | `verify`: the numbers do **not** match |
 | `130` | interrupted with Ctrl+C at the password prompt |
 

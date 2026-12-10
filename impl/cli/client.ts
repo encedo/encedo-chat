@@ -27,7 +27,8 @@ import type { KV } from '../lib/migrate.ts'
 import { regionBlocked } from '../lib/regioncheck.ts'
 import { anchorClock } from '../lib/clock.ts'
 import { hostOf } from '../lib/ice.ts'
-import { APP_ORIGIN, APP_PATH } from './hub.ts'
+import { APP_ORIGIN, APP_PATH, RING_URL } from './hub.ts'
+import { RingDesk, RING_TEXT } from './ring.ts'
 
 /** Said when the nodes answer 451 (GEOBLOKADA.md); also the CLI's exit message. */
 export const REGION_MSG = 'onchato nie jest dostępne w Twoim regionie - RKV sp. z o.o. nie świadczy usługi w krajach objętych międzynarodowymi sankcjami. Pomyłka bazy lokalizacji? office@rkv.pl'
@@ -83,6 +84,9 @@ export async function runClient(o: ClientOpts): Promise<{ session: ClientSession
   // fire before the code that fills these runs.
   let groups: Groups | null = null
   const files = new Map<string, FileMeta>()   // short id -> meta (with its key: memory only)
+  // The bell (SPEC 7.6): loaded before any room can open, so no grant lands in nothing.
+  let bell: RingDesk | null = null
+  if (o.vault) { bell = new RingDesk({ ...o.vault, url: RING_URL }); await bell.load() }
 
   const t = (ts = Date.now()) => SGR.grey + localHHMM(ts) + SGR.reset
   const sys = (s: string) => `${t()} ${SGR.grey}-!- ${s}${SGR.reset}`
@@ -199,6 +203,10 @@ export async function runClient(o: ClientOpts): Promise<{ session: ClientSession
       // retries ran out as a late one - both close the warning.
       onDelivered: (mid, ms) => arrived(mid, ms),
       onLateDelivered: (mid, ms) => arrived(mid, ms),
+      onRingGrant: (_from, g) => {
+        void bell?.granted(c.pub, g).then((st) => { if (st === 'new') out(sys(`${c.name} pozwala do siebie dzwonić - /ring, gdy nie ma go/jej w pokoju`)) })
+      },
+      onRingRevoke: () => { void bell?.revoked(c.pub).then((had) => { if (had) out(sys(`${c.name} nie pozwala już do siebie dzwonić`)) }) },
       onSessionTakenOver: () => {
         status(warn('ta tożsamość otworzyła się w drugim miejscu - obie sesje się zamykają (§9.1)'))
         setTimeout(() => void quit(), 1500)
@@ -445,10 +453,19 @@ export async function runClient(o: ClientOpts): Promise<{ session: ClientSession
         catch (e: any) { print(w.active, warn(e?.message ?? String(e))) }
         break
       }
+      case 'ring': {
+        // In a conversation window: its contact; anywhere: /ring <kontakt|nr>.
+        const c = arg ? findContact(arg) : room?.contact
+        if (!c) { print(w.active, warn(arg ? `nie ma kontaktu „${arg}” (/list)` : 'użycie: /ring <kontakt|nr> (w oknie rozmowy wystarczy /ring)')); break }
+        if (!bell) { print(w.active, warn('dzwonek wymaga profilu z magazynem')); break }
+        const r = await bell.ring(c.pub)
+        print(w.active, r === 'sent' ? sys(`${c.name}: ${RING_TEXT[r]}`) : warn(`${c.name}: ${RING_TEXT[r]}`))
+        break
+      }
       case 'invite': print(w.active, sys(`Twój link: ${inviteLink(APP_ORIGIN, APP_PATH, { pub: o.id.pub, name: o.id.handle })}`)); break
       case 'clear': w.current().lines.length = 0; sc.drawWindow(w.current()); repaintStatus(); break
       case 'help':
-        for (const h of ['/win N (Alt+N) · /query <nr|kontakt|grupa> · /close · /list · /who', '/groups · /group new <nazwa> <kontakt|nr>… - grupy; w oknie grupy piszesz do wszystkich, @Imię wzmiankuje', 'admin, w oknie grupy: /add <kontakt|nr> · /kick <kto> · /rename <nazwa>', '/me <akcja> · /react <emoji> · /verify · /invite · /clear · /quit', '/send <plik> · /get [id] - pliki (odbiorca ma ok. 5 min na pobranie)', '/knocks · /accept N · /ignore N - pukanie do Twoich zaproszeń (onchato-cli invites new)'])
+        for (const h of ['/win N (Alt+N) · /query <nr|kontakt|grupa> · /close · /list · /who', '/groups · /group new <nazwa> <kontakt|nr>… - grupy; w oknie grupy piszesz do wszystkich, @Imię wzmiankuje', 'admin, w oknie grupy: /add <kontakt|nr> · /kick <kto> · /rename <nazwa>', '/me <akcja> · /react <emoji> · /verify · /invite · /ring [kontakt] · /clear · /quit', '/send <plik> · /get [id] - pliki (odbiorca ma ok. 5 min na pobranie)', '/knocks · /accept N · /ignore N - pukanie do Twoich zaproszeń (onchato-cli invites new)'])
           print(w.active, sys(h))
         break
       case 'quit': case 'exit': await quit(); break

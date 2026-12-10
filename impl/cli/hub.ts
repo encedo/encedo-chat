@@ -23,11 +23,15 @@ import { InviteStore, publishedLink, expired, type PubInvite } from './invites.t
 import { KnockDesk } from './knocks.ts'
 import { fingerprint } from './fp.ts'
 import { NET } from './network.ts'
+import { RingDesk, type RingResult } from './ring.ts'
 
 /** Where invite links point: the app of the network this process works in (the CLI has no address bar either). */
 export let APP_ORIGIN = NET.app.origin, APP_PATH = NET.app.path
 /** Set once the process knows its network (cli/onchato.ts). Importers see it: ES modules bind live. */
 export function setAppAddress(a: { origin: string; path: string }): void { APP_ORIGIN = a.origin; APP_PATH = a.path }
+/** The bell's broker of the network this process works in; none: no bell (an operator's network has none, lib/activenet.ts). */
+export let RING_URL: string | undefined = NET.ring?.url
+export function setRingUrl(u: string | undefined): void { RING_URL = u }
 
 export type HubEvent =
   | { t: 'msg'; from: string; pub: string; text: string; ts: number; id: string; group?: string }
@@ -40,6 +44,8 @@ export type HubEvent =
   | { t: 'knock'; n: number; name: string; fp: string; note: string; invite: string }
   /** A contact appeared in the book: `added` (add/accept) or `accepted` (they took our knock). */
   | { t: 'contact'; name: string; pub: string; fp: string; how: 'added' | 'accepted' }
+  /** A contact allows us to ring their phone (SPEC 7.6), or no longer does. A renewal is silent. */
+  | { t: 'ring'; from: string; pub: string; state: 'granted' | 'revoked' }
 
 /** What `addFromLink` did. `reply` is the link to send back when theirs had no inbox. */
 export interface AddResult { status: 'added' | 'known'; name: string; fp: string; knock?: number | null; reply?: string }
@@ -63,6 +69,8 @@ export class Hub {
   desk: KnockDesk | null = null
   private inviteStore: InviteStore | null = null
   groups: Groups | null = null
+  /** The bell: grants held, rings sent (cli/ring.ts) - with a vault only. */
+  bell: RingDesk | null = null
   session!: ClientSession
   contactList: Contact[] = []
   online = new Set<string>()
@@ -101,6 +109,10 @@ export class Hub {
     const anchor = () => { void anchorClock(this.relays.map(hostOf).filter((h): h is string => !!h), { log: this.log }) }
     anchor(); setInterval(anchor, 3_600_000).unref?.()
     this.contactList = await this.contacts.list()
+    if (this.vault) {
+      this.bell = new RingDesk({ ...this.vault, url: RING_URL, log: this.log })
+      await this.bell.load()
+    }
     // Before presence starts, so an acceptance of our knock that lands at once is recognised.
     if (this.invites && this.vault) {
       this.inviteStore = new InviteStore(this.vault.kv, this.vault.base, this.vault.names)
@@ -241,6 +253,12 @@ export class Hub {
           this.emit({ t: 'file', from: c.name, pub: c.pub, name: f.name, size: f.size, mime: f.mime, ts: f.ts, id: f.id })
         },
         onDelivered: (id, ms) => { this.waiters.get(id)?.(ms); this.waiters.delete(id); this.emit({ t: 'delivered', to: c.name, pub: c.pub, id, ms }) },
+        onRingGrant: (_from, g) => {
+          void this.bell?.granted(c.pub, g).then((s) => { if (s === 'new') this.emit({ t: 'ring', from: c.name, pub: c.pub, state: 'granted' }) })
+        },
+        onRingRevoke: () => {
+          void this.bell?.revoked(c.pub).then((had) => { if (had) this.emit({ t: 'ring', from: c.name, pub: c.pub, state: 'revoked' }) })
+        },
       })
       this.rooms.set(c.pub, r)
     }
@@ -257,6 +275,17 @@ export class Hub {
     const id = conv.sendText(text)
     const ms = await this.waitFor(id, waitMs)
     return ms === null ? { status: 'queued', id, to: c.name } : { status: 'delivered', id, ms, to: c.name }
+  }
+
+  /**
+   * Ring a contact's phone (SPEC 7.6). Only a contact who gave us a grant;
+   * the result is the broker's answer or our own refusal (cli/ring.ts).
+   */
+  async ring(who: string): Promise<{ status: RingResult; to: string }> {
+    const c = this.find(who)
+    if (!c) throw new Error(`nie ma kontaktu „${who}”`)
+    if (!this.bell) throw new Error('dzwonek wymaga profilu (magazynu) - ten tryb go nie ma')
+    return { status: await this.bell.ring(c.pub), to: c.name }
   }
 
   /** Offer a given-up message again under its own id. False: nothing to resend now (still trying, or unknown id). */

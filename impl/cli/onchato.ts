@@ -35,8 +35,9 @@ import { hemSignIn, hemCreate, type HemChoice } from './identity.ts'
 import { runClient } from './client.ts'
 import { loadOrCreateNetKey, netPeerId } from '../lib/netkey.ts'
 import { enrollDevice, deviceStatus, enrollUrl } from '../lib/enroll.ts'
-import { Hub, type HubEvent, APP_ORIGIN, APP_PATH, setAppAddress } from './hub.ts'
+import { Hub, type HubEvent, APP_ORIGIN, APP_PATH, setAppAddress, setRingUrl, RING_URL } from './hub.ts'
 import { NET } from './network.ts'
+import { RingDesk, RING_TEXT, type RingResult } from './ring.ts'
 import { builtinNetwork, networkById, bindingOf, setBinding, nodesKey, softBindingKey, hemBindingKey } from '../lib/activenet.ts'
 import { openEnvelope, registerNetwork, rootFingerprint, parseNetworkPointer, fetchPointed, loadRegistry } from '../lib/netprofile.ts'
 import { setStoreOrigins } from '../net/ipfs.ts'
@@ -232,6 +233,7 @@ const NETWORK = ACTIVE.id
 // Every invite link this client writes names its network and its app; files go to its stores.
 setInviteNetwork(NETWORK)
 setAppAddress(ACTIVE.app)
+setRingUrl(ACTIVE.ring?.url)
 if (!process.env.ONCHATO_STORE) setStoreOrigins(ACTIVE.stores)
 try {
   switch (cmd) {
@@ -535,6 +537,27 @@ try {
       try { out({ ...(await hub.sendFile(to, path, waitMs)), via: 'direct' }) } finally { await hub.close() }
       break
     }
+    case 'ring': {
+      // The bell (SPEC 7.6): only a contact who allowed it, from their phone.
+      // Exit 0 rang, 3 did not (the word says why: cli/ring.ts).
+      const [to] = args
+      if (!to) die('użycie: ring <kontakt> [--json]')
+      const out = (r: { status: RingResult; to: string }) => {
+        if (rest.includes('--json')) console.log(JSON.stringify(r))
+        else (r.status === 'sent' ? console.log : console.error)(`${r.to}: ${RING_TEXT[r.status]}`)
+        process.exit(r.status === 'sent' ? 0 : 3)
+      }
+      const sock = await connectDaemon()
+      if (sock) { const r = await ask(sock, { op: 'ring', to }); sock.end(); if (!r.ok) die(r.error); out(r) }
+      // No daemon: a ring needs no session - the grant is in the store, the broker is HTTP.
+      const { contacts, names, base } = await signIn(kv)
+      const c = (await contacts.list()).find((x) => x.name.toLowerCase() === to.toLowerCase() || x.pub === to)
+      if (!c) die(`nie ma kontaktu „${to}”`)
+      const bell = new RingDesk({ kv, base, names, url: RING_URL })
+      await bell.load()
+      out({ status: await bell.ring(c!.pub), to: c!.name })
+      break
+    }
     case 'get': {
       const [fid] = args
       if (!fid) die('użycie: get <id> [--dir <katalog>]  (id z onchato-cli listen)')
@@ -552,6 +575,7 @@ try {
         if (e.t === 'msg') console.log(`${new Date(e.ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })} ${e.group ? `[${e.group}] ` : ''}<${e.from}> ${e.text}`)
         if (e.t === 'group') console.log(`-!- grupa „${e.name}” (${e.members} osób)${e.how === 'invite' ? ' - dołączono' : ''}`)
         if (e.t === 'presence') console.log(`-!- ${e.from} ${e.state === 'online' ? 'online' : 'offline'}`)
+        if (e.t === 'ring') console.log(e.state === 'granted' ? `-!- ${e.from} pozwala do siebie dzwonić (onchato-cli ring ${e.from})` : `-!- ${e.from} nie pozwala już do siebie dzwonić`)
         if (e.t === 'file') console.log(`${new Date(e.ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })} <${e.from}> plik ${e.name} (${humanSize(e.size)}) - onchato-cli get ${e.id.slice(0, 8)}`)
       }
       // --save-files: every incoming file is fetched at once (the store keeps it ~5 min).
@@ -638,7 +662,7 @@ try {
       break
     }
     default:
-      console.log('użycie: onchato-cli profile new|list|import|export · hem new <nazwa> --hem <url> · send · send-file · listen · get · daemon · queue · knocks · accept N · ignore N · whoami · pubkey · contacts · invite [--qr]\n         add <link|kod> | add <nazwa> <klucz> · verify <nazwa> [--qr] [numer] · chat <nazwa>\n         [--profile <nazwa> | --hem <url> [--handle h]] [--password p]')
+      console.log('użycie: onchato-cli profile new|list|import|export · hem new <nazwa> --hem <url> · send · send-file · ring · listen · get · daemon · queue · knocks · accept N · ignore N · whoami · pubkey · contacts · invite [--qr]\n         add <link|kod> | add <nazwa> <klucz> · verify <nazwa> [--qr] [numer] · chat <nazwa>\n         [--profile <nazwa> | --hem <url> [--handle h]] [--password p]')
   }
 } catch (e: any) {
   // Nodes refuse the sanctioned regions with 451 (GEOBLOKADA.md), and a refused
