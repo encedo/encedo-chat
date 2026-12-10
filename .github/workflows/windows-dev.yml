@@ -51,7 +51,7 @@ jobs:
         shell: bash
         run: npm run tauri -- build --no-bundle --target ${{ matrix.target }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: onchato-${{ matrix.label }}-${{ github.sha }}
           path: impl/src-tauri/target/${{ matrix.target }}/release/onchato.exe

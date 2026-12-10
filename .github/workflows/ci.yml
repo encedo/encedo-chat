@@ -245,7 +245,7 @@ jobs:
 
       - name: Upload the log when it fails
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: browser-test-log
           path: impl/*.log

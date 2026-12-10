@@ -138,7 +138,7 @@ jobs:
 
       # NDK (NDK_VERSION above), platform 34, build-tools 34 — the same set as
       # the machine this is known to build on (um790).
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;${{ env.NDK_VERSION }}'
 
@@ -268,7 +268,7 @@ jobs:
       # can even be byte-identical across real source changes, since the assets
       # compress to the same size. Do not use size or versionCode to tell builds
       # apart; use this.
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: android-sideload-${{ github.ref_name }}-${{ github.sha }}
           path: ${{ env.APK_OUT }}
@@ -302,7 +302,7 @@ jobs:
       # Kept apart from the APK above on purpose: one artifact is a thing to tap
       # on a phone, the other is a thing to upload to Play, and putting them in
       # one zip is how an uninstallable file got tapped.
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: android-aab-unsigned-${{ github.ref_name }}-${{ github.sha }}
           path: impl/src-tauri/gen/android/app/build/outputs/**/*.aab

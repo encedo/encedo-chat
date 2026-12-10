@@ -201,7 +201,7 @@ jobs:
 
       # The build itself, for the `reproducible` job below to compare and to
       # check against the host with; small (one bundle, icons, two pages).
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: web-dist
           path: impl/web/dist
@@ -231,7 +231,7 @@ jobs:
           npm run web:build --prefix impl
           node scripts/release-cid.mjs | awk '/^index.html/ {print $2}' > /tmp/cid-container.txt
           echo "container build: $(cat /tmp/cid-container.txt)"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: cid-container
           path: /tmp/cid-container.txt
@@ -262,11 +262,11 @@ jobs:
           cache-dependency-path: impl/package-lock.json
       - run: npm ci
         working-directory: impl
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: web-dist
           path: impl/web/dist
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: cid-container
           path: /tmp/cid
@@ -319,7 +319,7 @@ jobs:
           [ "$SERVED" = "$RUNNER" ] || { echo "::error::the host does not serve the CID both builds agree on"; exit 1; }
       - name: Name the agreed CID in an artifact (the monitor reads the name)
         if: ${{ !cancelled() && env.WEB_CID != '' }}
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: web-cid-${{ github.ref_name }}-${{ env.WEB_CID }}
           path: /tmp/webcid/cid.txt
@@ -475,7 +475,7 @@ jobs:
       - name: Cache the Windows bundling toolchain
         if: runner.os == 'Windows'
         id: tauri-tools
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~\AppData\Local\tauri
           key: tauri-tools-${{ matrix.label }}-${{ steps.bundler.outputs.cli }}
@@ -498,7 +498,7 @@ jobs:
       # only point where "every copy" is achievable.
       - name: Sign in to Azure
         if: runner.os == 'Windows' && vars.AZURE_CLIENT_ID != '' && startsWith(github.ref, 'refs/tags/v')
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -691,7 +691,7 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP "sign.log"
           if (Test-Path $log) { Get-Content $log } else { Write-Host "no sign.log — the wrapper was never called" }
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: bundles-${{ matrix.label }}
           # `target/**/bundle` rather than `target/release/bundle`: a build with
@@ -950,7 +950,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: android-sideload-${{ github.ref_name }}-${{ github.sha }}
           path: apk
@@ -1000,7 +1000,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: android-aab-unsigned-${{ github.ref_name }}-${{ github.sha }}
           path: aab
