@@ -81,7 +81,7 @@ The hardened tier is `core-rs`: a Rust implementation of §6–§7 (the handshak
 
 ### 3.3 No application server
 
-There is no prekey server, directory service or message relay for text. The central points are the identity backend (an HSM, per tenant or personal), the discovery nodes (§5.6) and, for shared files only, an operator-run store that holds ciphertext for minutes (§7.5).
+There is no prekey server, directory service or message relay for text. The central points are the identity backend (an HSM, per tenant or personal), the discovery nodes (§5.6) and, for shared files only, an operator-run store that holds ciphertext for minutes (§7.5). A phone whose owner turned the ring on (§7.6) adds two: the operator's ring broker, which forwards a contentless push and stores nothing, and Google FCM.
 
 ---
 
@@ -465,7 +465,7 @@ What §7.2 seals is a JSON envelope `{ v, t, id, ts, seq, …payload }`. `v = 1`
 
 **Size.** A published frame is at most 65 536 bytes (§5.6, §13.1), so a text `body` is capped at 62 464 bytes of its JSON encoding: 3 072 bytes of headroom for the envelope, the ratchet header (up to 2 319 B) and the origin envelope (§13). The composer refuses beyond it.
 
-**Types**, exactly these eleven:
+**Types**, exactly these thirteen:
 
 | `t` | payload | notes |
 |---|---|---|
@@ -479,6 +479,7 @@ What §7.2 seals is a JSON envelope `{ v, t, id, ts, seq, …payload }`. `v = 1`
 | `ack` | `{ ref, rts }` | the delivery contract (§7.3) |
 | `rtc` | `{ to, sig }` | WebRTC signalling (§13) |
 | `group-skd`, `group-skd-req` | §8.3 | group distribution, over the 1:1 ratchet |
+| `ring-grant`, `ring-revoke` | §7.6 | permission to ring this phone, over the 1:1 ratchet |
 
 One further type is reserved: `ik-rotate { newPub, effectiveFrom }` (identity-key rotation, `RATIONALE.md`). The decoder knows its shape and drops a malformed one; no client builds it and none acts on it.
 
@@ -490,7 +491,7 @@ One further type is reserved: `ik-rotate { newPub, effectiveFrom }` (identity-ke
 
 **Album** — `album = { id, i, n }` on `file`: `id` 16 lowercase hex characters, random per pick; `i` the file's 0-based position; `n` the number of files (a sender picks at most 10; a receiver accepts `2 ≤ n ≤ 32`, `0 ≤ i < n`). Each file of an album is a complete, independent `file` message with its own key, CID, `id`, `ack` and re-sends; the caption and `re` ride on `i = 0`; files are sent in `i` order. A malformed `album` is dropped and the file kept.
 
-**Knock** — an empty envelope between two contacts, sealed by the ratchet: "I am here, are you?". Not the inbox knock of §5.8. Not tracked for delivery, not re-sent, not acknowledged. Rate-limited: the sender's control locks for 10 s; a receiver ignores a second knock from the same peer within 5 s. 1:1 only.
+**Knock** — an empty envelope between two contacts, sealed by the ratchet: "I am here, are you?". Not the inbox knock of §5.8. Not tracked for delivery, not re-sent, not acknowledged. Rate-limited: the sender's control locks for 10 s; a receiver ignores a second knock from the same peer within 5 s. 1:1 only. A knock reaches only a peer in the room; a peer that is not is rung instead, when it allowed that (§7.6).
 
 **Signalling** — `rtc = { to, sig }` carries one WebRTC offer, answer or ICE candidate, sealed by the ratchet and addressed by `to`; a signal for another peer on the topic is reported, not acted on. The offering side (the lower PeerId) makes three attempts in total, the offer and two re-offers each after 10 s without a proven channel, then stays on the node. 1:1 only.
 
@@ -510,6 +511,31 @@ A shared file (images, documents, voice notes: a recording of up to 120 s as a `
 **Storage.** The client uploads to the operator's origin (`/f`, proxied to the store) and fetches the same way; the operator's public gateway serves the same bytes. A blob is not announced to the IPFS network, is unpinned, and is swept after a TTL of about 5 minutes (`exp` tells the receiver when to stop offering the download). The store holds ciphertext and never sees a key. A received file is downloaded when the user asks for it; an opt-in per-identity setting fetches pictures and audio from a 1:1 peer automatically up to 2 MiB per file, never in a group, and never plays a voice note by itself. Files are not pinnable (§10).
 
 A file may also travel on the DataChannel itself while the direct plane carries content (§13.1); nothing above applies to it.
+
+### 7.6 Ring
+
+The ring brings back a phone that is not in the room: Android kills a background process, iOS suspends it, and without it a synchronous conversation cannot start. It is a push through Google FCM that says **"Someone is ringing"** and nothing else: no content, no name, no hint of which contact or which profile. The person opens the app; the conversation then happens as everywhere else in this document. Nothing is stored for later. Only a phone can be rung; every client can ring. Off by default on both sides.
+
+**Consent.** Two switches, both on the phone being rung: the device switch (FCM on, after a warning saying what Google and Apple learn; while it is off the app does not contact Google at all) and, per contact, "let this contact ring me". With both on, the phone `B` sends that contact `A`, over the 1:1 ratchet:
+
+`ring-grant { cap, rk, exp }` - `cap` the capability below, base64; `rk` 32 random bytes, base64, a fresh ring key per grant; `exp` the capability's expiry, Unix seconds.
+
+`A` keeps the newest grant per contact and shows a bell while `exp` is in the future. `ring-revoke {}` withdraws it: `A` forgets the grant.
+
+**Capability.** `B`'s FCM token sealed to the broker's X25519 public key `broker_pub` (from the network profile, `ring.pub`):
+
+- `k ‖ nonce = HKDF(ECDH(eph, broker_pub), salt = eph_pub ‖ broker_pub, info = "onchato-ring-cap-v1", 44)`, `eph` a fresh X25519 key per seal;
+- `cap = eph_pub ‖ AES-256-GCM(k, nonce, 0x01 ‖ u32be(exp) ‖ u16be(len) ‖ token ‖ zeros, no AAD)`, the plaintext padded to 407 B (token ≤ 400 B), so every capability is 455 B.
+
+A fresh ephemeral per seal makes two contacts' capabilities for one token unrelated bytes: a contact cannot read the token, compare it with another contact's, or extend `exp`.
+
+**Note.** Pressing the bell, `A` computes `note = nonce ‖ AES-256-GCM(rk, nonce, u64be(ts_ms), AAD = "onchato-ring-note-v1")`, `nonce` 12 random bytes, 36 B in all, and posts `{ cap, note }` to the broker. No identifier travels: `B`'s phone tries every ring key it holds, for every profile on it, and drops a note no key opens, one more than 120 s from its clock either way, or one it has seen. Which key opened it is not shown; every valid ring reads the same.
+
+**Broker.** `POST <ring.url>` with JSON `{ cap, note }` (base64). The broker opens `cap`, refuses it after `exp`, allows one ring per token per 120 s and a daily cap, and sends the push: to Android a high-priority data message carrying `note`; to iOS an alert whose text is a localisation key shipped in the app, carrying `note`. It keeps rate state in memory only and writes nothing to disk. Answers: `202` sent, `400` malformed, `403` unopenable or expired, `410` the token is gone, `429` too soon.
+
+**Ring keys on the phone.** The ring keys of every profile on the device are kept outside the sealed stores of §10, under a device-bound key, so a ring can be checked with no profile unlocked. They are keys only, with no name or profile attached.
+
+**Renewal and revocation.** `exp` is 7 days after sealing. While consent stands, `B` sends a fresh grant on an established 1:1 once the held one is past half its life, and after any change of the FCM token. Revoking one contact: `B` deletes its ring key, sends `ring-revoke`, and replaces its FCM token, re-granting the contacts that keep consent as their 1:1s come up; the old token dies at Google, so every capability ever issued under it stops at once. Turning the device switch off deletes the token and every ring key and sends `ring-revoke` to every grantee. Removing a contact revokes its grant.
 
 ---
 
@@ -708,6 +734,8 @@ Numbers are stable identifiers; the retired ones are listed in `RATIONALE.md`.
 
 **The STUN server** (the nodes themselves, §13) sees a client's address and negotiation timing on every direct attempt; direct is opt-in. **The file store** sees S11. **The operator** is also reached for the `/health` probe of up to three nodes, a re-fetch of `index.html` to notice a new bundle, the signed release manifest, and an explicit feedback form that keeps no address.
 
+**The ring** (§7.6), only for a phone whose owner turned it on: the ring broker sees a sealed capability it opens to an FCM token, the time, and the caller's address at the TLS edge - not who rings or who is rung, and it keeps nothing. Google sees that the installation received a push at that time, on both platforms; Apple sees it on iOS. The note is opaque to all three. A contact holding a grant learns nothing about the device. The ring keys on the phone say how many grants it accepts, not from whom.
+
 **The origin envelope's `from`** (§13) is a state key, not an identity claim: a receiver files a frame under it; identity is proven by EH-2 and integrity by the AEAD and the group MAC, so a forged `from` files a frame where it does not open.
 
 **An active MITM on the transport** can delay, drop, inject (rejected by MAC or AEAD) and replay (rejected by timestamp, nonce or ratchet). It cannot decrypt, complete a handshake or impersonate.
@@ -820,6 +848,7 @@ node → client   0x11 DELIVER  u8 len ‖ from ‖ u8 len ‖ topic ‖ data
 | Mention (§7.4) | name ≤ 48 characters; 4-byte key hint as 8 hex characters |
 | Album (§7.4) | `id` 16 hex; sender ≤ 10 files; receiver `2 ≤ n ≤ 32` |
 | Ratchet knock (§7.4) | sender locks 10 s; receiver ignores repeats within 5 s |
+| Ring (§7.6) | label `onchato-ring-cap-v1`, AAD `onchato-ring-note-v1`; capability 455 B (token ≤ 400 B), `exp` 7 days, renewed past half; note 36 B, ±120 s; one ring per contact per 120 s (caller and broker) |
 | Files (§7.5) | chunk 4 MiB default, 16 MiB max; file ≤ 128 MiB; a pick ≤ 10 files and 128 MiB together; store TTL ~5 min; voice note ≤ 120 s; auto-fetch opt-in, ≤ 2 MiB, 1:1 only; storage prefix `"ECF1" ‖ 0x01 ‖ 0x000000` |
 | Group scale | 3–5 typical, 8–10 max (not enforced); roster blob ≤ 10 members |
 | Group keepalive (§8.5) | `0x21` every 15 s on the radio phase (60 s hidden off the desktop shell); beacons 1 s/3 s/7 s per topic; reconnect burst 0/800 ms/2 s |

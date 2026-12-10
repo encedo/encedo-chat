@@ -191,9 +191,17 @@ export interface GroupSkdReqEnv extends BaseEnv { t: 'group-skd-req'; gid: strin
  */
 export interface IkRotateEnv extends BaseEnv { t: 'ik-rotate'; newPub: string; effectiveFrom: number }
 /** A valid envelope whose `t` this build doesn't know — carried for forward-compat. */
+/**
+ * Permission to ring this phone (SPEC.md 7.6, lib/ring.ts): the FCM token
+ * sealed to the broker (`cap`), the ring key the notes are sealed under (`rk`),
+ * both base64, and the expiry in Unix seconds. Rides the 1:1 ratchet only.
+ */
+export interface RingGrantEnv extends BaseEnv { t: 'ring-grant'; cap: string; rk: string; exp: number }
+/** The grant is withdrawn: forget it. */
+export interface RingRevokeEnv extends BaseEnv { t: 'ring-revoke' }
 export interface UnknownEnv extends BaseEnv { [k: string]: unknown }
 
-export type KnownEnv = MsgEnv | TypingEnv | PresenceEnv | ReactionEnv | EditEnv | KnockEnv | FileEnv | RtcEnv | AckEnv | GroupSkdEnv | GroupSkdReqEnv | IkRotateEnv
+export type KnownEnv = MsgEnv | TypingEnv | PresenceEnv | ReactionEnv | EditEnv | KnockEnv | FileEnv | RtcEnv | AckEnv | GroupSkdEnv | GroupSkdReqEnv | IkRotateEnv | RingGrantEnv | RingRevokeEnv
 export type Envelope = KnownEnv | UnknownEnv
 export type FileMeta = Omit<FileEnv, keyof BaseEnv>
 
@@ -233,6 +241,8 @@ export const envGroupSkd = (seq: number, f: SkdFields): GroupSkdEnv => {
   return e
 }
 export const envGroupSkdReq = (seq: number, gid: string, epoch: number): GroupSkdReqEnv => ({ ...base('group-skd-req', seq), gid, epoch })
+export const envRingGrant = (seq: number, cap: string, rk: string, exp: number): RingGrantEnv => ({ ...base('ring-grant', seq), cap, rk, exp })
+export const envRingRevoke = (seq: number): RingRevokeEnv => ({ ...base('ring-revoke', seq) })
 
 export const encodeEnvelope = (e: Envelope): Uint8Array => te.encode(JSON.stringify(e))
 
@@ -303,6 +313,9 @@ export function decodeEnvelope(bytes: Uint8Array): Envelope | null {
     case 'group-skd-req': return (typeof m.gid === 'string' && typeof m.epoch === 'number') ? (m as GroupSkdReqEnv) : null
     // Validated but NOT dispatched (future feature, T13): a well-formed one is
     // held to a known shape, a malformed one dropped; no caller reads it yet.
+    case 'ring-grant': return (typeof m.cap === 'string' && m.cap.length > 0 && m.cap.length <= 1024 && typeof m.rk === 'string' && m.rk.length > 0 && m.rk.length <= 64
+        && Number.isInteger(m.exp) && m.exp > 0) ? (m as RingGrantEnv) : null
+    case 'ring-revoke': return m as RingRevokeEnv
     case 'ik-rotate': return (typeof m.newPub === 'string' && typeof m.effectiveFrom === 'number') ? (m as IkRotateEnv) : null
     default: return m as UnknownEnv // forward-compat: dispatcher ignores unknown types
   }

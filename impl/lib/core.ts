@@ -606,6 +606,10 @@ export interface Conversation {
   sendEdit(toId: string, body: string): string
   /** Ask for attention now. Not queued, not re-sent, not acknowledged. */
   sendKnock(): void
+  /** Allow this contact to ring our phone (SPEC.md 7.6); tracked, returns the id. */
+  sendRingGrant(cap: string, rk: string, exp: number): string
+  /** Withdraw it; tracked, returns the id. */
+  sendRingRevoke(): string
   /** Hand a group's Sender-Key Distribution to this contact over the ratchet (§8). */
   sendGroupSkd(skd: SkdFields): void
   /** Ask this contact to hand ITS sender key for a group over again (§8 repair) —
@@ -1531,6 +1535,8 @@ async function openRoom(
     onReaction: opts.onReaction,
     onEdit: opts.onEdit,
     onKnock: opts.onKnock,
+    onRingGrant: opts.onRingGrant,
+    onRingRevoke: opts.onRingRevoke,
     onFile: opts.onFile,
     onSentVia: opts.onSentVia,
     onSignal: (from, env) => plane?.onSignal(from, env),
@@ -1604,6 +1610,8 @@ async function openRoom(
     sendReaction: (toId, emoji) => room.sendReaction(toId, emoji),
     sendEdit: (toId, body) => room.sendEdit(toId, body),
     sendKnock: () => room.sendKnock(),
+    sendRingGrant: (cap, rk, exp) => room.sendRingGrant(cap, rk, exp),
+    sendRingRevoke: () => room.sendRingRevoke(),
     sendGroupSkd: (skd) => room.sendGroupSkd(skd),
     sendGroupSkdReq: (gid, epoch) => room.sendGroupSkdReq(gid, epoch),
     sendFile: (f) => room.sendFile(f),

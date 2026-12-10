@@ -33,6 +33,7 @@ import { RV_LABEL, ANNOUNCE_LABEL, ROTATION_LABEL, paramsInfo, rotationCtx, topi
 import { DECOY_SEED_LABEL, decoyMaterial } from '../impl/lib/decoy.ts'
 import { NAMES_LABEL, namesFromKey } from '../impl/lib/storenames.ts'
 import { hemKid } from '../impl/lib/descr.ts'
+import { sealCap, sealNote } from '../impl/lib/ring.ts'
 const hmacSha256 = async (k, m) => new Uint8Array(await subtle.sign('HMAC', await subtle.importKey('raw', k, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), m))
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'kat')
@@ -248,7 +249,31 @@ async function storeNamesKat() {
 }
 const storeNames = await storeNamesKat()
 
-for (const [name, v] of [['eh2-handshake-classical', classical], ['eh2-handshake-mlkem', hybrid], ['group-senderkey', senderkey], ['ratchet-hybrid', ratchet], ['invite-knock', knock], ['group-keys', groupkeys], ['rendezvous', rendezvous], ['store-names', storeNames]]) {
+// The doorbell (7.6): a capability sealed to the broker under a fixed ephemeral,
+// and a note under a fixed ring key and nonce. The note is what the phone opens
+// in native code, so its vector is the one a Kotlin/Swift port checks against.
+async function ringKat() {
+  const broker = await x25519FromPriv(fill(0x61))
+  const eph = await x25519FromPriv(fill(0x62))
+  const token = 'fcm-token-for-the-vector:' + 'x'.repeat(40)
+  const exp = 1800000000
+  const cap = await sealCap(broker.pub, token, exp, { eph })
+  const rk = fill(0x63)
+  const nonce = new Uint8Array(12).fill(0x64)
+  const ts = 1765000000000
+  const note = await sealNote(rk, ts, { nonce })
+  return {
+    broker_priv: hex(fill(0x61)), broker_pub: hex(broker.pub), eph_priv: hex(fill(0x62)),
+    token, exp, cap: hex(cap),
+    rk: hex(rk), note_nonce: hex(nonce), ts_ms: ts, note: hex(note),
+    note_construction: 'k || nonce = HKDF(ECDH(eph, broker_pub), salt=eph_pub || broker_pub, info="onchato-ring-cap-v1", 44); '
+      + 'cap = eph_pub || AES-256-GCM(k, nonce, 0x01 || exp u32be || len u16be || token, zero-padded to 400, no aad); '
+      + 'note = nonce(12) || AES-256-GCM(rk, nonce, ts_ms u64be, aad="onchato-ring-note-v1") (7.6).',
+  }
+}
+const ring = await ringKat()
+
+for (const [name, v] of [['eh2-handshake-classical', classical], ['eh2-handshake-mlkem', hybrid], ['group-senderkey', senderkey], ['ratchet-hybrid', ratchet], ['invite-knock', knock], ['group-keys', groupkeys], ['rendezvous', rendezvous], ['store-names', storeNames], ['ring', ring]]) {
   writeFileSync(join(out, name + '.json'), JSON.stringify(v, null, 2) + '\n')
   console.log('wrote docs/kat/' + name + '.json')
 }

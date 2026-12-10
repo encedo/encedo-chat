@@ -111,6 +111,9 @@ async function rooms(opts: {
   onKnockB?: (from: string) => void
   /** B side: a group SKD from A. */
   onGroupSkdB?: (from: string, skd: any) => void
+  /** B side: a ring grant / revocation from A (SPEC.md 7.6). */
+  onRingGrantB?: (from: string, g: any) => void
+  onRingRevokeB?: (from: string) => void
 }) {
   const net = hub(opts.drop, opts.duplicate, opts.delayMs)
   const ss = new Uint8Array(32).fill(0x5e)
@@ -154,6 +157,8 @@ async function rooms(opts: {
     onEdit: opts.onEditB,
     onKnock: opts.onKnockB,
     onGroupSkd: opts.onGroupSkdB,
+    onRingGrant: opts.onRingGrantB,
+    onRingRevoke: opts.onRingRevokeB,
   })
   /** A second window for B's identity — same keys, new PeerId (a page reload). */
   const rejoinB = (id: string, collect: string[], logs?: string[]) =>
@@ -282,6 +287,31 @@ test('a knock reaches a peer that is there, and is never re-sent at one that is 
   assert.equal(knocks.length, 1, 'the second knock did not arrive, which is the point')
   assert.deepEqual(undelivered, [], 'a knock is not tracked for delivery')
   assert.deepEqual(acked, [], 'and nothing acknowledges it')
+})
+
+test('a ring grant crosses the ratchet, is confirmed, and a revocation follows it', async (t) => {
+  const got: string[] = []
+  const grants: any[] = []
+  const revoked: string[] = []
+  const acked: string[] = []
+  const { A, B } = await rooms({
+    collect: got,
+    onRingGrantB: (from, g) => grants.push({ from, g }),
+    onRingRevokeB: (from) => revoked.push(from),
+    onDeliveredA: (id) => acked.push(id),
+  })
+  t.after(() => { A.stop(); B.stop() })
+  await until(() => A.secured().includes('peer-b') && B.secured().includes('peer-a'))
+
+  const gid = A.sendRingGrant('Y2Fw', 'cms=', 1_800_000_000)
+  await until(() => grants.length === 1 && acked.includes(gid))
+  assert.equal(grants[0].from, 'peer-a')
+  assert.deepEqual([grants[0].g.cap, grants[0].g.rk, grants[0].g.exp], ['Y2Fw', 'cms=', 1_800_000_000])
+  assert.equal(got.length, 0, 'a grant is not a message and must not appear as one')
+
+  const rid = A.sendRingRevoke()
+  await until(() => revoked.length === 1 && acked.includes(rid))
+  assert.deepEqual(revoked, ['peer-a'])
 })
 
 test('content typed before the handshake completes is queued, not lost', async (t) => {

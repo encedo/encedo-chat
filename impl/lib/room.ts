@@ -24,9 +24,9 @@ import { initiatorTagKey } from '../eh2/handshake.ts'
 import { T_MSG1 } from '../eh2/wire.ts'
 import {
   encodeEnvelope, decodeEnvelope, envMsg, envTyping, envPresence, envReaction, envFile, envRtc, envAck, envGroupSkd, envGroupSkdReq,
-  envEdit, envKnock,
+  envEdit, envKnock, envRingGrant, envRingRevoke,
   type MsgEnv, type ReactionEnv, type EditEnv, type FileEnv, type FileMeta, type TypingState, type PresenceState, type RtcEnv, type AckEnv,
-  type GroupSkdEnv, type GroupSkdReqEnv, type SkdFields,
+  type GroupSkdEnv, type GroupSkdReqEnv, type SkdFields, type RingGrantEnv,
 } from './envelope.ts'
 import type { QuoteRef } from './quote.ts'
 import { nowMs } from './time.ts'
@@ -101,6 +101,9 @@ export interface ChatOpts {
   onEdit?: (from: string, e: EditEnv) => void
   /** The peer is asking for attention, right now. Never queued, never re-sent. */
   onKnock?: (from: string) => void
+  /** The peer allows us to ring its phone (SPEC.md 7.6) - or no longer does. */
+  onRingGrant?: (from: string, g: RingGrantEnv) => void
+  onRingRevoke?: (from: string) => void
   onFile?: (from: string, f: FileEnv, meta?: { via: ContentVia }) => void
   /**
    * Which plane a `msg`/`file` of OURS just left on, each time it is sent (a
@@ -179,6 +182,8 @@ export function joinChat(node, topic: string, keys: RoomKeys, opts: ChatOpts = {
   const onReaction = opts.onReaction ?? (() => {})
   const onEdit = opts.onEdit ?? (() => {})
   const onKnock = opts.onKnock ?? (() => {})
+  const onRingGrant = opts.onRingGrant ?? (() => {})
+  const onRingRevoke = opts.onRingRevoke ?? (() => {})
   const onFile = opts.onFile ?? (() => {})
   const onSignal = opts.onSignal ?? (() => {})
   const onGroupSkd = opts.onGroupSkd ?? (() => {})
@@ -478,6 +483,18 @@ export function joinChat(node, topic: string, keys: RoomKeys, opts: ChatOpts = {
         break
       }
       case 'rtc': onSignal(from, env as RtcEnv); break
+      // Confirmed and tracked like a message: a grant that silently failed
+      // would leave the other side without a bell and nobody knowing why.
+      case 'ring-grant':
+        touch(from)
+        void confirm(env.id)
+        if (firstSeq(from, env.seq)) onRingGrant(from, env as RingGrantEnv)
+        break
+      case 'ring-revoke':
+        touch(from)
+        void confirm(env.id)
+        if (firstSeq(from, env.seq)) onRingRevoke(from)
+        break
       case 'group-skd': onGroupSkd(from, env as GroupSkdEnv); break
       case 'group-skd-req': onGroupSkdReq(from, env as GroupSkdReqEnv); break
       case 'ack': {
@@ -1314,6 +1331,22 @@ export function joinChat(node, topic: string, keys: RoomKeys, opts: ChatOpts = {
     },
     /** Ask this contact to hand its sender key for `gid` over again (§8 repair). */
     sendGroupSkdReq: (gid: string, epoch: number) => emitContent(encodeEnvelope(envGroupSkdReq(seq++, gid, epoch))),
+    /** Permission to ring us (SPEC.md 7.6), tracked for delivery like a message;
+     *  the returned id is what `onDelivered` reports. */
+    sendRingGrant: (cap: string, rk: string, exp: number) => {
+      const e = envRingGrant(seq++, cap, rk, exp)
+      const bytes = encodeEnvelope(e)
+      void emitContent(bytes)
+      trackDelivery(e.id, bytes)
+      return e.id
+    },
+    sendRingRevoke: () => {
+      const e = envRingRevoke(seq++)
+      const bytes = encodeEnvelope(e)
+      void emitContent(bytes)
+      trackDelivery(e.id, bytes)
+      return e.id
+    },
     sendFile: (f: FileMeta) => {
       const e = envFile(seq++, f)
       const bytes = encodeEnvelope(e)
