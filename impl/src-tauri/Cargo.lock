@@ -5742,6 +5742,8 @@ name = "tauri-plugin-onchato-bio"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "core-foundation 0.10.1",
+ "objc2",
  "serde",
  "sha2 0.10.9",
  "tauri",

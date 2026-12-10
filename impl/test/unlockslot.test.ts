@@ -109,3 +109,18 @@ test('a Hello slot (the Windows app) stores nothing but its alias, and is device
   assert.equal(readSlot(JSON.stringify({ ...slot, alias: 'Lab1' })), null)
   assert.equal(readSlot(JSON.stringify({ ...slot, kind: 'windows-helo' })), null)
 })
+
+test('a Keychain slot (the iOS and macOS apps) stores nothing but its alias, and is device-bound', async () => {
+  const K = { kind: 'apple-keychain' as const, alias: 'ef'.repeat(16), synced: false }
+  const slot = await sealSlot(SECRET, PLAIN, 'Lab1', K, NOW)
+  assert.equal(slot.kind, 'apple-keychain')
+  assert.ok(isUnlockSlot(slot))
+  assert.deepEqual(readSlot(JSON.stringify(slot)), slot)
+  assert.equal(await openSlot(SECRET, slot, 'Lab1'), PLAIN)
+  await assert.rejects(openSlot(SECRET, slot, 'Lab2'), SlotRefused)
+  // The Keychain item IS the secret: no wrapped copy and no WebAuthn fields ride along.
+  assert.equal('wct' in slot || 'rpId' in slot, false)
+  assert.equal(readSlot(JSON.stringify({ ...slot, synced: true })), null, 'this-device-only by construction')
+  assert.equal(readSlot(JSON.stringify({ ...slot, alias: 'Lab1' })), null, 'the alias is random hex, never a name')
+  assert.equal(readSlot(JSON.stringify({ ...slot, alias: 'EF'.repeat(16) })), null, 'lower-case hex only')
+})

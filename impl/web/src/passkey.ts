@@ -15,8 +15,9 @@
  *
  * Not offered in the packaged apps: their pages load from tauri://localhost or
  * http://tauri.localhost, which is no relying party a passkey can belong to.
- * The Android app uses its keystore instead (the bottom of this file, and
- * src-tauri/plugins/onchato-bio); the desktop shells and iOS have none yet.
+ * The apps use the device's own store instead (the bottom of this file, and
+ * src-tauri/plugins/onchato-bio): the Android keystore, Windows Hello, the
+ * Keychain behind Face ID / Touch ID on iOS and macOS. Linux has none.
  */
 
 import { randomBytes, b64, unb64 } from '../../lib/wc.ts'
@@ -193,23 +194,39 @@ function mapHost(e: any): Error {
   return e instanceof Error ? e : new Error(c || String(e))
 }
 
-type NativeKind = 'android' | 'windows'
+type NativeKind = 'android' | 'windows' | 'apple'
 let nativeState: NativeKind | null | undefined
+let biometryName = ''
+/** What the host answered about itself, as a way in, or null for none. Exported for its test. */
+export function nativeKindOf(r: any): { kind: NativeKind; bio: string } | null {
+  if (r?.available !== true) return null
+  if (r.platform === 'windows') return { kind: 'windows', bio: 'Windows Hello' }
+  if (r.platform === 'ios' || r.platform === 'macos') {
+    const bio = r.biometry === 'faceid' ? 'Face ID' : r.biometry === 'touchid' ? 'Touch ID' : r.biometry === 'opticid' ? 'Optic ID' : ''
+    return bio ? { kind: 'apple', bio } : null
+  }
+  return { kind: 'android', bio: '' }
+}
 /**
  * Ask the host once whether it can hold an unlock key: Android with a screen
- * lock, Windows with Hello set up. Windows names itself (`platform`); the
- * Kotlin side predates that and answers without it.
+ * lock, Windows with Hello set up, an iPhone or a Mac with Face ID / Touch ID
+ * and a Keychain this app may use. Windows and Apple name themselves
+ * (`platform`, Apple also `biometry`); the Kotlin side predates that and
+ * answers without it.
  */
 async function nativeKind(): Promise<NativeKind | null> {
   if (nativeState !== undefined) return nativeState
   const inv = tauriInvoke()
   if (!inv) return (nativeState = null)
   try {
-    const r = await inv('plugin:onchato-bio|status')
-    nativeState = r?.available !== true ? null : r?.platform === 'windows' ? 'windows' : 'android'
-  } catch { nativeState = null }   // a shell without the plugin (macOS, Linux, iOS)
+    const k = nativeKindOf(await inv('plugin:onchato-bio|status'))
+    nativeState = k?.kind ?? null
+    biometryName = k?.bio ?? ''
+  } catch { nativeState = null }   // a shell without the plugin (Linux)
   return nativeState
 }
+/** "Face ID", "Touch ID" or "Optic ID" in the Apple apps; empty elsewhere. */
+export const biometry = (): string => biometryName
 
 export type UnlockKind = 'passkey' | NativeKind
 let kind: UnlockKind | null = null
@@ -228,26 +245,33 @@ export async function resolveUnlockKind(): Promise<UnlockKind | null> {
 export function slotUsableHere(slot: UnlockSlot): boolean {
   if (slot.kind === 'webauthn-prf') return kind === 'passkey' && slot.rpId === rpId()
   if (slot.kind === 'windows-hello') return kind === 'windows'
+  if (slot.kind === 'apple-keychain') return kind === 'apple'
   return kind === 'android'
 }
 
 const hexId = () => Array.from(randomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('')
 
-/** Titles for the system prompt, in the page's language. */
-export interface PromptText { title: string; subtitle: string }
+/**
+ * Words for the system prompt, in the page's language: Android shows a title
+ * and a subtitle; Apple shows one reason, which macOS puts after "<app> is
+ * trying to", so it is a verb phrase. Each host is sent only its own fields.
+ */
+export interface PromptText { title: string; subtitle: string; reason: string }
+const hostText = (t: PromptText) => (kind === 'apple' ? { reason: t.reason } : { title: t.title, subtitle: t.subtitle })
 
-/** A new unlock key: a passkey here, the keystore in the Android app, Hello in the Windows app. */
+/** A new unlock key: a passkey here, the keystore in the Android app, Hello in the Windows app, the Keychain on Apple. */
 export async function enrollUnlock(name: string, deviceOnly: boolean, text: PromptText): Promise<Enrolled> {
-  if (kind !== 'android' && kind !== 'windows') return enrollPasskey(name, deviceOnly)
+  if (kind !== 'android' && kind !== 'windows' && kind !== 'apple') return enrollPasskey(name, deviceOnly)
   const inv = tauriInvoke()
   if (!inv) throw new Error('not the app')
   const alias = hexId()
   let r: any
-  try { r = await inv('plugin:onchato-bio|enroll', { alias, ...text }) } catch (e) { throw mapHost(e) }
+  try { r = await inv('plugin:onchato-bio|enroll', { alias, ...hostText(text) }) } catch (e) { throw mapHost(e) }
   const secret = unb64(String(r?.secret ?? ''))
-  if (kind === 'windows') {
-    if (secret.length !== 32) { forgetUnlock({ kind: 'windows-hello', alias } as any); throw new Error('Windows Hello answered without a key') }
-    return { kind: 'windows-hello', alias, synced: false, secret }
+  if (kind === 'windows' || kind === 'apple') {
+    const k = kind === 'windows' ? 'windows-hello' as const : 'apple-keychain' as const
+    if (secret.length !== 32) { forgetUnlock({ kind: k, alias } as any); throw new Error(`${biometryName} answered without a key`) }
+    return { kind: k, alias, synced: false, secret }
   }
   if (secret.length !== 32 || !r?.iv || !r?.ct) { forgetUnlock({ kind: 'android-keystore', alias } as any); throw new Error('the keystore answered without a key') }
   return { kind: 'android-keystore', alias, wiv: String(r.iv), wct: String(r.ct), synced: false, secret }
@@ -260,7 +284,7 @@ export async function unlockWith(slot: UnlockSlot, text: PromptText): Promise<{ 
   if (!inv) throw new Error('not the app')
   let r: any
   const sealed = slot.kind === 'android-keystore' ? { iv: slot.wiv, ct: slot.wct } : {}
-  try { r = await inv('plugin:onchato-bio|unlock', { alias: slot.alias, ...sealed, ...text }) } catch (e) { throw mapHost(e) }
+  try { r = await inv('plugin:onchato-bio|unlock', { alias: slot.alias, ...sealed, ...hostText(text) }) } catch (e) { throw mapHost(e) }
   const secret = unb64(String(r?.secret ?? ''))
   if (secret.length !== 32) throw new UnlockKeyGone()
   return { secret, synced: false }
@@ -268,7 +292,7 @@ export async function unlockWith(slot: UnlockSlot, text: PromptText): Promise<{ 
 
 /**
  * The slot is being dropped: delete what stands behind it where we can. A
- * keystore entry or a Hello credential goes; a passkey stays in the person's password manager
+ * keystore entry, a Hello credential or a Keychain item goes; a passkey stays in the person's password manager
  * (the page cannot delete one), which the UI says.
  */
 export function forgetUnlock(slot: UnlockSlot | null) {

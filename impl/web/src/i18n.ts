@@ -79,6 +79,29 @@ const CATALOG: Record<string, Record<string, Entry>> = {
     'Wchodź do profilu przez Windows Hello': 'Open your profile with Windows Hello',
     'Ten komputer potrafi otworzyć profil przez Windows Hello (odcisk palca, twarz albo PIN), bez wpisywania hasła. Hasło dalej działa i raz na 14 dni będzie potrzebne.': 'This computer can open the profile with Windows Hello (fingerprint, face or PIN), without typing the password. The password still works and will be needed once every 14 days.',
     'Włącz Windows Hello': 'Turn on Windows Hello',
+    // The iOS and macOS apps: one key each, {bio} = "Face ID" / "Touch ID" / "Optic ID".
+    'odblokować profil „{name}”': 'unlock the profile “{name}”',
+    'Kontynuuj z {bio}': 'Continue with {bio}',
+    'Raz na 14 dni wejdź hasłem, potem znowu wystarczy {bio}.': 'Once every 14 days, sign in with the password; after that {bio} is enough again.',
+    '{bio} nie zostało użyte. Możesz też wejść hasłem.': '{bio} was not used. You can also sign in with the password.',
+    'Klucz w pęku kluczy już nie otwiera profilu, więc odblokowanie przez {bio} zostało wyłączone. Wejdź hasłem i włącz je ponownie w Ustawieniach.': 'The key in the Keychain no longer opens the profile, so {bio} unlock has been turned off. Sign in with the password and turn it on again in Settings.',
+    'Klucza odblokowania w pęku kluczy już nie ma (na przykład wyłączono kod blokady urządzenia), więc odblokowanie zostało wyłączone. Wejdź hasłem i włącz je ponownie w Ustawieniach.': 'The unlock key is no longer in the Keychain (for example, the device passcode was turned off), so unlocking has been turned off. Sign in with the password and turn it on again in Settings.',
+    'Odblokowanie przez {bio} wyłączone, bo zmieniła się nazwa profilu. Włączysz je ponownie w Ustawieniach.': '{bio} unlock turned off because the profile name changed. You can turn it on again in Settings.',
+    'Wyłącz też odblokowanie przez {bio}': 'Also turn off {bio} unlock',
+    'Odblokowanie przez {bio} jest włączone. Klucz jest tylko na tym urządzeniu.': '{bio} unlock is on. The key is only on this device.',
+    'Do tego profilu możesz wchodzić przez {bio} zamiast hasłem.': 'You can open this profile with {bio} instead of the password.',
+    'Wyłącz odblokowanie przez {bio}': 'Turn off {bio} unlock',
+    'Włącz odblokowanie przez {bio}': 'Turn on {bio} unlock',
+    'Odblokowanie przez {bio}': '{bio} unlock',
+    'Do tego profilu wejdziesz wtedy przez {bio}, bez wpisywania hasła. Hasło dalej działa i raz na 14 dni będzie potrzebne: bez niego nie przeniesiesz profilu na inne urządzenie.': 'You will then open this profile with {bio}, without typing the password. The password still works and will be needed once every 14 days: without it you cannot move the profile to another device.',
+    'Wyłączyć odblokowanie przez {bio}?': 'Turn off {bio} unlock?',
+    'Do profilu wejdziesz wtedy tylko hasłem. Klucz odblokowania zostanie usunięty z tego urządzenia.': 'You will then open the profile only with the password. The unlock key will be deleted from this device.',
+    'Odblokowanie przez {bio} wyłączone.': '{bio} unlock turned off.',
+    'Czekam na {bio}…': 'Waiting for {bio}…',
+    'Odblokowanie przez {bio} włączone.': '{bio} unlock turned on.',
+    'Wchodź do profilu przez {bio}': 'Open your profile with {bio}',
+    'To urządzenie potrafi otworzyć profil przez {bio}, bez wpisywania hasła. Hasło dalej działa i raz na 14 dni będzie potrzebne.': 'This device can open the profile with {bio}, without typing the password. The password still works and will be needed once every 14 days.',
+    'Włącz {bio}': 'Turn on {bio}',
     'Raz na 14 dni wejdź hasłem, potem znowu wystarczy odcisk palca.': 'Once every 14 days, sign in with the password; after that your fingerprint is enough again.',
     'Odcisk palca nie został użyty. Możesz też wejść hasłem.': 'The fingerprint was not used. You can sign in with the password too.',
     'Klucz odblokowania w telefonie już nie otwiera profilu, więc odblokowanie odciskiem palca zostało wyłączone. Wejdź hasłem i włącz je ponownie w Ustawieniach.': 'The unlock key on this phone no longer opens the profile, so fingerprint unlock has been turned off. Sign in with the password and turn it on again in Settings.',
@@ -1188,8 +1211,12 @@ export function t(key: string, params?: Record<string, string | number>): string
  * Polish as its default content and still be translatable.
  */
 export function applyDom(root: ParentNode = document) {
+  // `data-i18n-args`: the values of a key's {placeholders}, as JSON (the
+  // unlock texts carry {bio} = "Face ID" / "Touch ID").
   for (const el of root.querySelectorAll<HTMLElement>('[data-i18n]')) {
-    el.textContent = t(el.dataset.i18n!)
+    let args: Record<string, string> | undefined
+    try { args = el.dataset.i18nArgs ? JSON.parse(el.dataset.i18nArgs) : undefined } catch { args = undefined }
+    el.textContent = t(el.dataset.i18n!, args)
   }
   for (const el of root.querySelectorAll<HTMLElement>('[data-i18n-title]')) {
     el.title = t(el.dataset.i18nTitle!)

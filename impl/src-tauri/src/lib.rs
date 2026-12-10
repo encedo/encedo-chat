@@ -1523,11 +1523,11 @@ mod desk {
                     });
                 }
             });
-        // Windows Hello unlock of a software profile (plugins/onchato-bio,
-        // hello.rs). Windows only: the plugin is not linked on macOS or Linux,
-        // where the page then offers no unlock. After single-instance, which
-        // has to come first.
-        #[cfg(windows)]
+        // The unlock key of a software profile (plugins/onchato-bio): Windows
+        // Hello (hello.rs), Touch ID over the Keychain on macOS (apple.rs).
+        // Not linked on Linux, where the page then offers no unlock. After
+        // single-instance, which has to come first.
+        #[cfg(any(windows, target_os = "macos"))]
         let b = b.plugin(tauri_plugin_onchato_bio::init());
         b
     }

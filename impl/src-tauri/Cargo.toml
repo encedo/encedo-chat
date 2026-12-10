@@ -61,8 +61,7 @@ tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-barcode-scanner = { path = "plugins/barcode-scanner" }
 # The unlock key of a software profile (web/src/passkey.ts): AndroidKeyStore
-# behind BiometricPrompt. Ours. Registered on iOS too but with no native side
-# there yet, so its commands fail and the page offers no unlock.
+# behind BiometricPrompt, on iOS a Keychain item behind Face ID (apple.rs). Ours.
 tauri-plugin-onchato-bio = { path = "plugins/onchato-bio" }
 # The ring (SPEC 7.6, WAKE-PLAN.md): FCM started by hand only when the person
 # turns it on, the phone's ring keys, "Someone is ringing". Ours. Phones only:
@@ -109,11 +108,12 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # version is pinned to the one `wry` already links: two versions of this crate
 # would give two incompatible `WebView` types and `with_webview` would not
 # compile against ours.
-# Windows Hello unlock of a software profile (web/src/passkey.ts): the same
-# plugin as on the phones, with its desktop half in Rust (hello.rs). Not on
-# macOS (a Keychain item behind Touch ID needs a Developer ID entitlement the
-# ad-hoc-signed build does not have) nor Linux (no platform authenticator).
-[target.'cfg(windows)'.dependencies]
+# The unlock key of a software profile (web/src/passkey.ts) on the desktop:
+# the same plugin as on the phones, with its desktop halves in Rust - Windows
+# Hello (hello.rs), the macOS Keychain behind Touch ID (apple.rs; it needs the
+# Developer ID provisioning profile, see Entitlements.plist). Not on Linux
+# (no platform authenticator).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tauri-plugin-onchato-bio = { path = "plugins/onchato-bio" }
 
 [target.'cfg(target_os = "linux")'.dependencies]

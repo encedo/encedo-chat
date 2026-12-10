@@ -78,6 +78,14 @@
   -->
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
+  <!--
+    Face ID releases the unlock key of a software profile (plugins/onchato-bio,
+    apple.rs). Without this string iOS terminates the app the first time the
+    Keychain item behind Face ID is read. iOS-only: Touch ID on a Mac needs no
+    usage string, and macOS has no Face ID.
+  -->
+  <key>NSFaceIDUsageDescription</key>
+  <string>onchato uzywa Face ID tylko do otwarcia Twojego profilu zamiast hasla. Aplikacja nie dostaje obrazu twarzy.</string>
   <key>NSCameraUsageDescription</key>
   <string>onchato uzywa aparatu tylko do zeskanowania kodu QR kontaktu. Obraz nie jest nigdzie zapisywany ani wysylany.</string>
 </dict>

@@ -1,7 +1,8 @@
 # The native side of a software profile's unlock slot (SPEC 4.5, Unlock
 # slot; web/src/passkey.ts): on Android an AES key in AndroidKeyStore that only
 # a fingerprint, a face or the device's own unlock releases (Kotlin); on
-# Windows a Windows Hello key in the TPM (src/hello.rs). Ours, not a fork.
+# Windows a Windows Hello key in the TPM (src/hello.rs); on iOS and macOS a
+# Keychain item behind Face ID / Touch ID (src/apple.rs). Ours, not a fork.
 
 [package]
 name = "tauri-plugin-onchato-bio"
@@ -34,6 +35,14 @@ windows = { version = "0.61", features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
+base64 = "0.22"
+
+# The Keychain and LocalAuthentication (apple.rs): the Security symbols are
+# declared there by hand; these are the crates tauri already links on Apple.
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+core-foundation = "0.10"
+objc2 = "0.6"
+serde = { version = "1", features = ["derive"] }
 base64 = "0.22"
 
 [build-dependencies]
