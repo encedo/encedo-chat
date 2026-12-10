@@ -19,10 +19,37 @@
 
   No camera entitlement, for the same reason Info.plist declares no camera use:
   QR scanning needs BarcodeDetector, which WebKit does not ship.
+
+  The three keychain keys below are RESTRICTED entitlements: macOS honours
+  them only when a provisioning profile in the bundle authorises them, and a
+  signed app that claims them without one is killed at launch (AMFI) - not
+  refused a feature, killed. The profile is onchato-macos.provisionprofile
+  (Developer ID, team KNVMQ774NU, App ID com.onchato.chat, keychain group
+  KNVMQ774NU.*), copied into the bundle as Contents/embedded.provisionprofile
+  by bundle.macOS.files in tauri.conf.json. The two travel together: drop one
+  and drop the other. desktop.yml launches the signed app once to prove it;
+  test/macos-signing.test.ts checks that the profile authorises every value.
+
+  What they are for: the data protection keychain, where the unlock key of a
+  software profile lives behind Touch ID (plugins/onchato-bio, apple.rs).
+  Without them every keychain call answers errSecMissingEntitlement and the
+  app offers no Touch ID unlock.
+
+  The profile outlives its certificate: the Developer ID Application
+  certificate it names expires 2028-01-07, and a new certificate needs a new
+  profile generated against it.
 -->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.device.audio-input</key>
   <true/>
+  <key>com.apple.application-identifier</key>
+  <string>KNVMQ774NU.com.onchato.chat</string>
+  <key>com.apple.developer.team-identifier</key>
+  <string>KNVMQ774NU</string>
+  <key>keychain-access-groups</key>
+  <array>
+    <string>KNVMQ774NU.com.onchato.chat</string>
+  </array>
 </dict>
 </plist>

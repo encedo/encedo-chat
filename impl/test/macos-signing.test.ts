@@ -58,3 +58,56 @@ test('signing turns on by a variable and APPLE_* reach Tauri only through that s
   const actionBody = workflow.slice(action, workflow.indexOf('\n      - ', action + 10))
   assert.doesNotMatch(actionBody, /APPLE_/, 'APPLE_* set on the action itself')
 })
+
+// ---- Touch ID: the keychain entitlements and the profile that allows them ----
+// Restricted entitlements without a profile that authorises every value are
+// not a missing feature: AMFI kills the signed app at launch. Nothing in the
+// build would fail, so pin the pair here.
+
+/** The plist inside the CMS envelope: Apple signs it but does not encrypt it. */
+function profilePlist(): string {
+  const files = conf.bundle?.macOS?.files ?? {}
+  const src = files['embedded.provisionprofile']
+  assert.equal(typeof src, 'string', 'bundle.macOS.files no longer embeds Contents/embedded.provisionprofile')
+  const raw = readFileSync(here('../src-tauri/' + src)).toString('latin1')
+  const a = raw.indexOf('<?xml'), b = raw.indexOf('</plist>')
+  assert.ok(a >= 0 && b > a, `${src} holds no plist`)
+  return raw.slice(a, b + 8)
+}
+const str = (xml: string, k: string) => new RegExp(`<key>${k.replace(/\./g, '\\.')}</key>\\s*<string>([^<]*)</string>`).exec(xml)?.[1]
+const arr = (xml: string, k: string) => [...(new RegExp(`<key>${k.replace(/\./g, '\\.')}</key>\\s*<array>([\\s\\S]*?)</array>`).exec(xml)?.[1] ?? '')
+  .matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1])
+const glob = (pat: string) => new RegExp('^' + pat.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$')
+
+test('the keychain entitlements travel with a Developer ID profile that authorises every one of them', () => {
+  const ent = plistKeys(readFileSync(here('../src-tauri/' + conf.bundle.macOS.entitlements), 'utf8'))
+  const prof = profilePlist()
+  const pent = /<key>Entitlements<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(prof)?.[1] ?? ''
+  assert.ok(pent, 'the profile has no Entitlements')
+  assert.equal(str(ent, 'com.apple.application-identifier'), `KNVMQ774NU.${conf.identifier}`, 'the app id is the bundle identifier under the team')
+  for (const k of ['com.apple.application-identifier', 'com.apple.developer.team-identifier']) {
+    assert.equal(str(ent, k), str(pent, k), `${k} differs from the profile's`)
+  }
+  const groups = arr(ent, 'keychain-access-groups'), allowed = arr(pent, 'keychain-access-groups')
+  assert.ok(groups.length > 0, 'no keychain group: the Touch ID unlock would be refused')
+  for (const g of groups) assert.ok(allowed.some((p) => glob(p).test(g)), `keychain group ${g} is not in the profile (${allowed})`)
+  // A Developer ID profile, for macOS, not expired.
+  assert.match(prof, /<key>Platform<\/key>\s*<array>\s*<string>OSX<\/string>/)
+  assert.match(prof, /<key>ProvisionsAllDevices<\/key>\s*<true\/>/)
+  const exp = /<key>ExpirationDate<\/key>\s*<date>([^<]+)<\/date>/.exec(prof)?.[1]
+  assert.ok(exp && Date.parse(exp) > Date.now(), `the profile expired (${exp})`)
+})
+
+test('the profile check catches a group or an app id the profile does not cover', () => {
+  assert.ok(glob('KNVMQ774NU.*').test('KNVMQ774NU.com.onchato.chat'))
+  assert.ok(!glob('KNVMQ774NU.*').test('ABCDE12345.com.onchato.chat'))
+  assert.ok(!glob('KNVMQ774NU.com.onchato.chat').test('KNVMQ774NU.com.onchato.chatX'))
+})
+
+test('the signing leg proves the profile matches and that the signed app starts', () => {
+  const step = workflow.indexOf('- name: The signed macOS bundle carries what it must')
+  const body = workflow.slice(step, workflow.indexOf('\n      - ', step + 10))
+  assert.match(body, /Contents\/embedded\.provisionprofile/)
+  assert.match(body, /if leaf not in prof\.get\('DeveloperCertificates', \[\]\)/)
+  assert.match(body, /kill -0 "\$pid"/, 'the launch check is gone')
+})

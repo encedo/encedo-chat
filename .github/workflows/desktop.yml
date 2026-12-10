@@ -660,6 +660,47 @@ jobs:
             || { echo "::error::the signed app lacks com.apple.security.device.audio-input - voice notes would be dead on macOS"; exit 1; }
           plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist" > /dev/null \
             || { echo "::error::Info.plist lost NSMicrophoneUsageDescription"; exit 1; }
+          # Touch ID unlock: the keychain entitlements are RESTRICTED, so the
+          # profile authorising them must be in the bundle, for this app, this
+          # team and THIS certificate - or macOS kills the app at launch
+          # (Entitlements.plist). Read both back from what was produced.
+          prof="$app/Contents/embedded.provisionprofile"
+          [ -f "$prof" ] || { echo "::error::no Contents/embedded.provisionprofile - the keychain entitlements would kill the app at launch"; exit 1; }
+          security cms -D -i "$prof" > "$RUNNER_TEMP/prof.plist"
+          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/ent.plist" 2>/dev/null
+          codesign -d --extract-certificates="$RUNNER_TEMP/cert" "$app" 2>/dev/null
+          python3 -I - "$RUNNER_TEMP/prof.plist" "$RUNNER_TEMP/ent.plist" "$RUNNER_TEMP/cert0" <<'PY'
+          import datetime, fnmatch, plistlib, sys
+          prof = plistlib.load(open(sys.argv[1], 'rb')); ent = plistlib.load(open(sys.argv[2], 'rb'))
+          leaf = open(sys.argv[3], 'rb').read(); pe = prof['Entitlements']; bad = []
+          for k in ('com.apple.application-identifier', 'com.apple.developer.team-identifier'):
+              if ent.get(k) != pe.get(k): bad.append(f'{k}: signed {ent.get(k)!r}, profile {pe.get(k)!r}')
+          for g in ent.get('keychain-access-groups', []):
+              if not any(fnmatch.fnmatchcase(g, p) for p in pe.get('keychain-access-groups', [])): bad.append(f'keychain group {g} not in the profile')
+          if leaf not in prof.get('DeveloperCertificates', []): bad.append('the signing certificate is not one the profile names')
+          if 'OSX' not in prof.get('Platform', []) or not prof.get('ProvisionsAllDevices'): bad.append('not a Developer ID profile for macOS')
+          left = prof['ExpirationDate'].replace(tzinfo=datetime.timezone.utc) - datetime.datetime.now(datetime.timezone.utc)
+          if left.days < 0: bad.append('the profile has expired')
+          for b in bad: print(f'::error::{b}')
+          print(f"profile {prof['Name']} ({prof['UUID']}), {left.days} days left")
+          sys.exit(1 if bad else 0)
+          PY
+          # The proof that matters: the signed app starts and stays up. AMFI
+          # kills a binary whose restricted entitlements no profile covers
+          # before it runs a line, so a dead process here is that, said early.
+          exe=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
+          "$app/Contents/MacOS/$exe" > "$RUNNER_TEMP/launch.log" 2>&1 &
+          pid=$!
+          sleep 10
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            echo "the signed app is still running after 10 s"
+          else
+            rc=0; wait "$pid" || rc=$?
+            cat "$RUNNER_TEMP/launch.log"
+            echo "::error::the signed app died at launch (exit $rc) - AMFI refusing the keychain entitlements is the usual cause"
+            exit 1
+          fi
           xcrun stapler validate "$app"
           spctl --assess --type execute -vv "$app"
           # The .dmg is only a container; what Gatekeeper checks on first launch
