@@ -701,7 +701,7 @@ node scripts/approve-web.mjs --host onchato vX.Y.Z     # builds the tag, 3 CIDs 
 It re-signs the release manifest with the new `web` entry, version, commit and
 dates — so every web approval also renews the 120-day expiry — and refuses to
 change the node list or the updater key. Its last step publishes the chain
-flat into `/onchato_official/` on our IPFS node as `vX.Y.Z-<file>` - through
+to `/onchato_official/vX.Y.Z/` on our IPFS node - through
 the management route `webui.ipfs.encedo.com` (its IP list; login from
 `IPFS_RPC_USER`/`IPFS_RPC_PASS` or asked for, never stored), because
 `rpc.ipfs.encedo.com` refuses `files/*`; `--publish-only vX.Y.Z` retries it;

@@ -22,9 +22,8 @@
  *      (release-manifest.mjs is for that);
  *   5. the key in the token is the host's root key (the fresh signature is
  *      verified against it before anything is uploaded).
- * Then, 6, the verification chain goes to the operator's IPFS node, flat in
- * one folder, each name prefixed with the tag (scripts/lib/ipfs-publish.mjs:
- * README, manifest + signature,
+ * Then, 6, the verification chain goes to the operator's IPFS node, one folder
+ * per version (scripts/lib/ipfs-publish.mjs: README, manifest + signature,
  * index.html, its bundle, nodes.json, CI's reproducibility report). The
  * approval stands if this step fails; `--publish-only <tag>` repeats it
  * without a signature, for the tag the live manifest names.
@@ -56,7 +55,7 @@ import { createInterface } from 'node:readline/promises'
 import { cidV1Raw } from '../impl/lib/cid.ts'
 import { verifyManifest } from '../impl/lib/manifest.ts'
 import { signFileYubikey, yubikeyPreflight } from './yubikey-sign.mjs'
-import { publishRelease, releaseReadme, localCids, sha384, publishedName } from './lib/ipfs-publish.mjs'
+import { publishRelease, releaseReadme, localCids, sha384 } from './lib/ipfs-publish.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const HOSTS = join(homedir(), '.config', 'onchato-ops', 'hosts')
@@ -164,7 +163,7 @@ function chainFiles(manifestRaw, manifestSig) {
     [built.bundle]: bundle,
     'nodes.json': new Uint8Array(readFileSync(join(worktree, 'infra', 'nodes.json'))),
   }
-  if (ciReport) files['reproducible.md'] = new TextEncoder().encode(ciReport)
+  if (ciReport) files[`reproducible-${tag}.md`] = new TextEncoder().encode(ciReport)
   return files
 }
 const DESCRIBE = {
@@ -172,7 +171,7 @@ const DESCRIBE = {
   'manifest.sig': 'its Ed25519 signature by the root key',
   'index.html': 'the page; its CID is the manifest\'s web.cid',
   'nodes.json': 'the node list; its CID is the manifest\'s nodes.cid',
-  'reproducible.md': 'CI\'s report: two builds of the tag, one CID',
+  [`reproducible-${tag}.md`]: 'CI\'s report: two builds of the tag, one CID',
 }
 async function releaseNotes() {
   try { return run('gh', ['release', 'view', tag, '--repo', 'encedo/encedo-chat', '--json', 'body', '--jq', '.body'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }) } catch {}
@@ -207,8 +206,8 @@ async function publish(manifest, manifestRaw, manifestSig) {
   if (DRY) {
     const local = await localCids(files)
     for (const [n, c] of Object.entries(expect)) if (local[n] !== c) fail(`${n} is ${local[n]} here, the manifest names ${c}`)
-    for (const n of Object.keys(files)) console.log(`  would add ${publishedName(tag, n)}${local[n] ? ' ' + local[n] : ''}`)
-    console.log(`  to ${cfg.rpc}, into ${cfg.dir}/ with ${publishedName(tag, 'README.md')}`)
+    for (const n of Object.keys(files)) console.log(`  would add ${n}${local[n] ? ' ' + local[n] : ''}`)
+    console.log(`  to ${cfg.rpc}, into ${cfg.dir}/${tag}/ with a README.md`)
     return true
   }
   const notes = await releaseNotes()
@@ -221,8 +220,8 @@ async function publish(manifest, manifestRaw, manifestSig) {
       readme: (entries) => releaseReadme({ tag, version, commit, network: hostName, entries, notes }),
       log: (m) => console.log(`  ${m}`),
     })
-    ok(`${out.entries.length} files as ${out.folder}/${publishedName(tag, '*')}`)
-    ok(`${out.folder} is now ${out.root}`)
+    ok(`${out.folder} = ${out.version}`)
+    ok(`${cfg.dir} is now ${out.root}`)
     return true
   } catch (e) {
     console.error(`[fail] IPFS: ${e.message}`)
