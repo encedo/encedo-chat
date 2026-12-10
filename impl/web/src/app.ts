@@ -1424,8 +1424,16 @@ function openSoftModal(name?: string, creating = false) {
   softMode(creating)
   // Focus lands where there is still something to type — on the password when
   // the name came back by itself, which is the common case after the first run.
+  // Not on a touch screen: there the read-only password field, focused before
+  // anyone touched it, never got a keyboard on iOS - the touch unlocks a field
+  // that already has focus, and iOS opens the keyboard only for a focus a
+  // touch gives. Nothing could be typed, only pasted (TestFlight, 2026-12-10).
+  if (!creating && start && touchFirst()) return
   $(!creating && start ? 'soft-pass' : 'soft-name').focus()
 }
+
+/** Touch is the primary pointer. A declaration, not a const: it is hoisted. */
+function touchFirst(): boolean { return matchMedia('(pointer:coarse)').matches }
 
 /**
  * Sign-in or creation. The two look different on purpose: the same window with
@@ -1483,7 +1491,14 @@ function paintMeter(box: HTMLElement, pw: string, visible: boolean) {
 const paintSoftMeter = () =>
   paintMeter($('pwm-soft'), ($('soft-pass') as HTMLInputElement).value, !$('soft-pass2-wrap').hidden)
 $('soft-pass').addEventListener('input', paintSoftMeter)
-for (const ev of ['pointerdown', 'keydown']) $('soft-pass').addEventListener(ev, () => { ($('soft-pass') as HTMLInputElement).readOnly = false })
+for (const ev of ['pointerdown', 'keydown']) $('soft-pass').addEventListener(ev, e => {
+  const f = $('soft-pass') as HTMLInputElement
+  // A touch on a read-only field that already holds the focus (a caller that
+  // focused it, the import below) would unlock it and still get no keyboard on
+  // iOS. Let go of the focus first: the touch then focuses it afresh, writable.
+  if (e.type === 'pointerdown' && f.readOnly && document.activeElement === f) f.blur()
+  f.readOnly = false
+})
 $('pw-new').addEventListener('input', () =>
   paintMeter($('pwm-new'), ($('pw-new') as HTMLInputElement).value, true))
 
@@ -7782,7 +7797,7 @@ $('mig-go')?.addEventListener('click', async () => {
       // rescue.
       openSoftModal()
       ;($('soft-name') as HTMLInputElement).value = name
-      ;($('soft-pass') as HTMLInputElement).focus()
+      if (!touchFirst()) ($('soft-pass') as HTMLInputElement).focus()
       toast(tr('Przeniesiono profil „{name}” — zaloguj się nim', { name }))
     }
   } catch (e: any) {
