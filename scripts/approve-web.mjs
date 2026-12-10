@@ -7,6 +7,7 @@
  *   node scripts/approve-web.mjs --host <name> <tag>     PIN + touch, the rest is automatic
  *   node scripts/approve-web.mjs <tag>                   lists the hosts and asks
  *   ... --dry-run                                        every check, no signature, no upload
+ *   ... --publish-only                                   step 6 alone, for a tag already approved
  *
  * A tag publishes a web build that works and is not yet verifiable; this makes
  * it verifiable (docs/REPRODUCIBLE.md, ARCHITECTURE.md Distribution). Nothing
@@ -21,6 +22,11 @@
  *      (release-manifest.mjs is for that);
  *   5. the key in the token is the host's root key (the fresh signature is
  *      verified against it before anything is uploaded).
+ * Then, 6, the verification chain goes to the operator's IPFS node, one folder
+ * per version (scripts/lib/ipfs-publish.mjs: README, manifest + signature,
+ * index.html, its bundle, nodes.json, CI's reproducibility report). The
+ * approval stands if this step fails; `--publish-only <tag>` repeats it
+ * without a signature, for the tag the live manifest names.
  *
  * Which host means which manifest, key and upload path is the operator's, not
  * the repository's: ~/.config/onchato-ops/hosts/<name>.json
@@ -29,8 +35,12 @@
  *     "manifest": "https://onchato.com/release/manifest.json",
  *     "upload":   "bs1.onchato.com:/var/lib/onchato/release/",
  *     "root_pub": "<base64 Ed25519 public key>",
- *     "slot":     "9c"
+ *     "slot":     "9c",
+ *     "ipfs":     { "rpc": "https://rpc.ipfs.encedo.com", "dir": "/onchato_official",
+ *                   "gateway": "https://ipfs.encedo.com" }
  *   }
+ * Without "ipfs" step 6 is skipped and says so. The RPC answers only from the
+ * addresses on its allow-list - run this from one of them.
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -41,6 +51,7 @@ import { createInterface } from 'node:readline/promises'
 import { cidV1Raw } from '../impl/lib/cid.ts'
 import { verifyManifest } from '../impl/lib/manifest.ts'
 import { signFileYubikey, yubikeyPreflight } from './yubikey-sign.mjs'
+import { publishRelease, releaseReadme, localCids, sha384 } from './lib/ipfs-publish.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const HOSTS = join(homedir(), '.config', 'onchato-ops', 'hosts')
@@ -49,6 +60,7 @@ const has = (n) => args.includes(n)
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d }
 const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--host', '--wait', '--days', '--module', '--ci-cid'].includes(args[i - 1])))
 const DRY = has('--dry-run')
+const PUBLISH_ONLY = has('--publish-only')
 
 const step = (m) => console.log(`\n== ${m}`)
 const ok = (m) => console.log(`[ok]   ${m}`)
@@ -86,15 +98,17 @@ const host = JSON.parse(readFileSync(hostFile, 'utf8'))
 for (const k of ['web', 'manifest', 'upload', 'root_pub']) if (!host[k]) fail(`${hostFile} has no "${k}"`)
 const tag = positional[0]
 if (!tag) fail('usage: approve-web.mjs [--host <name>] <tag> [--dry-run] [--wait <min>] [--days <n>]')
-console.log(`approving ${tag} for ${hostName} (${host.web})${DRY ? ' - DRY RUN, nothing is signed or uploaded' : ''}`)
+console.log(PUBLISH_ONLY
+  ? `publishing ${tag} of ${hostName} to IPFS (no signature)${DRY ? ' - DRY RUN, nothing is published' : ''}`
+  : `approving ${tag} for ${hostName} (${host.web})${DRY ? ' - DRY RUN, nothing is signed or uploaded' : ''}`)
 
-if (!DRY) {
+if (!DRY && !PUBLISH_ONLY) {
   const missing = yubikeyPreflight(opt('--module'))
   if (missing.length) fail(`cannot sign on this machine, missing: ${missing.join(', ')}`)
 }
 
 // ---- 1. a clean build of the tag here -----------------------------------------
-step('1/5 build the tag here, in a worktree of its own')
+step('1/6 build the tag here, in a worktree of its own')
 run('git', ['fetch', '--quiet', '--tags', 'origin'], { cwd: ROOT })
 let commit
 try { commit = run('git', ['rev-list', '-n', '1', tag], { cwd: ROOT }) } catch { fail(`no tag ${tag}`) }
@@ -115,8 +129,9 @@ const version = JSON.parse(readFileSync(join(worktree, 'impl', 'package.json'), 
 ok(`${tag} (${commit.slice(0, 8)}, v${version}) builds to ${built.cid}`)
 
 // ---- 2. CI built the same -----------------------------------------------------
-step('2/5 CI built the same')
+step('2/6 CI built the same')
 let ciCid = opt('--ci-cid')
+let ciReport = null
 if (!ciCid) {
   let md = null
   try { md = run('gh', ['release', 'download', tag, '--repo', 'encedo/encedo-chat', '--pattern', `reproducible-${tag}.md`, '--output', '-'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }) } catch {}
@@ -124,14 +139,89 @@ if (!ciCid) {
     try { const r = await fetch(`https://github.com/encedo/encedo-chat/releases/download/${tag}/reproducible-${tag}.md`); if (r.ok) md = await r.text() } catch {}
   }
   if (!md) fail(`no reproducible-${tag}.md on the release (gh not signed in and the release not public?) - pass --ci-cid <cid> after reading it by hand`)
+  ciReport = md
   ciCid = md.match(/GitHub runner[^|]*\|\s*`([a-z0-9]+)`/)?.[1]
   if (!ciCid) fail(`reproducible-${tag}.md names no runner CID`)
 }
 if (ciCid !== built.cid) fail(`CI built ${ciCid}, this machine built ${built.cid} - the builds differ; nothing is signed`)
 ok(`CI built ${ciCid} too`)
 
+// ---- 6. the verification chain on IPFS ----------------------------------------
+/** The files of the chain, read from the worktree; the manifest pair is passed in. */
+function chainFiles(manifestRaw, manifestSig) {
+  const dist = join(worktree, 'impl', 'web', 'dist')
+  const bundle = new Uint8Array(readFileSync(join(dist, built.bundle)))
+  if (sha384(bundle) !== built.sri) fail(`${built.bundle} does not match the SRI hash index.html carries`)
+  const files = {
+    'manifest.json': manifestRaw,
+    'manifest.sig': new TextEncoder().encode(manifestSig.trim() + '\n'),
+    'index.html': builtHtml,
+    [built.bundle]: bundle,
+    'nodes.json': new Uint8Array(readFileSync(join(worktree, 'infra', 'nodes.json'))),
+  }
+  if (ciReport) files[`reproducible-${tag}.md`] = new TextEncoder().encode(ciReport)
+  return files
+}
+const DESCRIBE = {
+  'manifest.json': 'the release manifest',
+  'manifest.sig': 'its Ed25519 signature by the root key',
+  'index.html': 'the page; its CID is the manifest\'s web.cid',
+  'nodes.json': 'the node list; its CID is the manifest\'s nodes.cid',
+  [`reproducible-${tag}.md`]: 'CI\'s report: two builds of the tag, one CID',
+}
+async function releaseNotes() {
+  try { return run('gh', ['release', 'view', tag, '--repo', 'encedo/encedo-chat', '--json', 'body', '--jq', '.body'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }) } catch {}
+  try { const r = await fetch(`https://api.github.com/repos/encedo/encedo-chat/releases/tags/${tag}`); if (r.ok) return (await r.json()).body ?? '' } catch {}
+  return ''
+}
+/** Step 6; returns false when it could not be done (the caller decides what that means). */
+async function publish(manifest, manifestRaw, manifestSig) {
+  step('6/6 the verification chain on IPFS')
+  const cfg = host.ipfs
+  if (!cfg?.rpc || !cfg?.dir) { console.log(`  skipped: ${hostFile} has no "ipfs" { rpc, dir }`); return true }
+  const files = chainFiles(manifestRaw, manifestSig)
+  const expect = { 'index.html': manifest.web.cid, 'nodes.json': manifest.nodes.cid }
+  if (DRY) {
+    const local = await localCids(files)
+    for (const [n, c] of Object.entries(expect)) if (local[n] !== c) fail(`${n} is ${local[n]} here, the manifest names ${c}`)
+    for (const n of Object.keys(files)) console.log(`  would add ${n}${local[n] ? ' ' + local[n] : ''}`)
+    console.log(`  to ${cfg.rpc}, into ${cfg.dir}/${tag}/ with a README.md`)
+    return true
+  }
+  const notes = await releaseNotes()
+  try {
+    const out = await publishRelease({
+      rpc: cfg.rpc, gateway: cfg.gateway, dir: cfg.dir, tag, files, expect,
+      describe: { ...DESCRIBE, [built.bundle]: 'the one script index.html loads, bound by its SRI hash' },
+      readme: (entries) => releaseReadme({ tag, version, commit, network: hostName, entries, notes }),
+      log: (m) => console.log(`  ${m}`),
+    })
+    ok(`${out.folder} = ${out.version}`)
+    ok(`${cfg.dir} is now ${out.root}`)
+    return true
+  } catch (e) {
+    console.error(`[fail] IPFS: ${e.message}`)
+    return false
+  }
+}
+
+if (PUBLISH_ONLY) {
+  const getRaw = async (u) => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) fail(`${u} -> HTTP ${r.status}`); return new Uint8Array(await r.arrayBuffer()) }
+  const raw = await getRaw(host.manifest)
+  const sig = new TextDecoder().decode(await getRaw(host.manifest.replace(/\.json$/, '.sig'))).trim()
+  const live = verifyManifest(raw, sig, host.root_pub, Date.now())
+  if (!live.ok) fail(`the live manifest does not verify under ${hostName}'s root key (${live.why})`)
+  if (live.manifest.web?.cid !== built.cid) fail(`the live manifest names ${live.manifest.web?.cid}, ${tag} builds to ${built.cid} - only the approved tag can be published; approve it first`)
+  ok(`the live manifest is ${tag}'s, signed by the root key`)
+  const done = await publish(live.manifest, raw, sig)
+  cleanup()
+  if (!done) process.exit(1)
+  console.log(DRY ? `\nDRY RUN: nothing published.` : `\n${tag} published.`)
+  process.exit(0)
+}
+
 // ---- 3. the host serves it ----------------------------------------------------
-step('3/5 the host serves it')
+step('3/6 the host serves it')
 const waitMs = Number(opt('--wait', '20')) * 60_000
 const t0 = Date.now()
 let served = null
@@ -145,7 +235,7 @@ for (;;) {
 ok(`${host.web} serves ${served}`)
 
 // ---- 4. the new manifest ------------------------------------------------------
-step('4/5 the manifest')
+step('4/6 the manifest')
 const getBytes = async (u) => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) fail(`${u} -> HTTP ${r.status}`); return new Uint8Array(await r.arrayBuffer()) }
 const curRaw = await getBytes(host.manifest)
 const curSig = new TextDecoder().decode(await getBytes(host.manifest.replace(/\.json$/, '.sig'))).trim()
@@ -170,10 +260,13 @@ const raw = new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n')
 writeFileSync(join(out, 'manifest.json'), raw)
 ok(`manifest v${version} (${next.commit}): web ${built.cid}, nodes ${next.nodes.cid} unchanged, valid ${days} days`)
 
-if (DRY) { console.log(`\nDRY RUN: manifest written to ${out}/manifest.json, not signed, not uploaded.`); cleanup(); process.exit(0) }
+if (DRY) {
+  await publish(next, raw, '(not signed in a dry run)')
+  console.log(`\nDRY RUN: manifest written to ${out}/manifest.json, not signed, not uploaded.`); cleanup(); process.exit(0)
+}
 
 // ---- 5. sign, check, upload, check again --------------------------------------
-step('5/5 sign (PIN, then touch the key), upload, check')
+step('5/6 sign (PIN, then touch the key), upload, check')
 let sig
 try { sig = signFileYubikey(join(out, 'manifest.json'), { slot: host.slot ?? '9c', module: opt('--module') }) }
 catch (e) { fail(`${e.message}\n       The build is done and the manifest is ready; run this again with the key in to sign - nothing was uploaded.`) }
@@ -195,5 +288,10 @@ const live = verifyManifest(liveRaw, liveSig, host.root_pub, Date.now())
 if (!live.ok) fail(`the manifest the host now serves does not verify (${live.why})`)
 if (live.manifest.web?.cid !== served) fail(`the live manifest names ${live.manifest.web?.cid}, the host serves ${served}`)
 ok(`${host.manifest} verifies and names ${served}, which ${host.web} serves`)
-cleanup()
 console.log(`\n${tag} approved for ${hostName}.`)
+const published = await publish(live.manifest, liveRaw, liveSig)
+cleanup()
+if (!published) {
+  console.error(`\n${tag} IS approved; only the IPFS copy failed. Repeat it with:\n  node scripts/approve-web.mjs --host ${hostName} --publish-only ${tag}`)
+  process.exit(1)
+}

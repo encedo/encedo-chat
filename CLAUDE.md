@@ -700,7 +700,9 @@ node scripts/approve-web.mjs --host onchato vX.Y.Z     # builds the tag, 3 CIDs 
 
 It re-signs the release manifest with the new `web` entry, version, commit and
 dates — so every web approval also renews the 120-day expiry — and refuses to
-change the node list or the updater key.
+change the node list or the updater key. Its last step publishes the chain to
+`/onchato_official/vX.Y.Z/` on our IPFS node (only from an address the RPC
+allows; `--publish-only vX.Y.Z` retries it; `docs/REPRODUCIBLE.md`).
 Host config: `~/.config/onchato-ops/hosts/onchato.json`. Until it runs, the
 hourly web monitor reports PENDING. `--dry-run` checks without the token.
 

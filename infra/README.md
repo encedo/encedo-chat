@@ -175,6 +175,7 @@ depends on it:
 | content | what it is | pinned on | who reads it, how |
 |---|---|---|---|
 | the node list | `infra/nodes.json` as a single raw block: `bafkreies7oi6xdeyz7gpqifoa7loas65nu25pp6shdczelkxjbiras77ti` — the CID the signed release manifest names (`relay/DEPLOY.md` step 9; 525 B, list dated 2026-09-14) | `ipfs1` on `ipfs.encedo.com` — only there | the app, through its own origin `/f/<cid>` (nginx → `cat` on this RPC) and verified against the CID client-side; our gateway `ipfs.encedo.com/ipfs/<cid>`; a public gateway only while announcing (step 4) is on |
+| the release chain | per version, `/onchato_official/vX.Y.Z/` in MFS: README, `manifest.json` + `.sig`, `index.html` + its bundle, `nodes.json`, `reproducible-vX.Y.Z.md`; pinned as well, so removing the folder by hand does not drop the files (`docs/REPRODUCIBLE.md`, written by the last step of `scripts/approve-web.mjs`) | `ipfs1` | anyone, by CID, from our gateway `ipfs.encedo.com/ipfs/<cid>` |
 | the WebUI | Kubo's console, installed with `ipfs pin add` | `ipfs1` | `webui.ipfs.encedo.com` (HAProxy: IP list + basic auth) |
 | firmware and other published content | Encedo's, not the chat's; per release | `ipfs1` | by CID, from whatever gateway the reader uses |
 
