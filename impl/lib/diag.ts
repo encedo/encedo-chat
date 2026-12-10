@@ -65,6 +65,11 @@ const LIFECYCLE = [
   // them the first Linux desktop report (2026-09-14) showed a badge saying
   // Direct and a diary with nothing at all about the channel.
   'webrtc:', 'xfer:',
+  // The bell (SPEC 7.6), both ends: what the button chose, what the broker
+  // answered, and - drained from the phone's own record - what happened to a
+  // push when it arrived. States, codes and times; never a name, a token or
+  // which contact's key opened a note.
+  'ring:',
 ]
 
 /** Is this log line about the connection? Unrecognised lines are dropped. */

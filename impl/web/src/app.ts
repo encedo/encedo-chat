@@ -101,7 +101,7 @@ import { readSealedKV, writeSealedKV, type Store } from '../../lib/sealedstore.t
 import { namesFor, migrateNamesKey, pinName, type Names } from '../../lib/storenames.ts'
 import { markLeft, unmarkLeft, leftCovers, isLeftMap, type LeftMap } from '../../lib/gleft.ts'
 import { loadPrefs, savePrefs, type Prefs } from '../../lib/prefs.ts'
-import { loadRingBook, saveRingBook, grantDue, makeGrant, ringKeys, heldFrom, bellState, ringBody, ringOutcome, tokenHash, type RingBook } from '../../lib/ringbook.ts'
+import { loadRingBook, saveRingBook, grantDue, makeGrant, ringKeys, heldFrom, bellState, bellAction, ringBody, ringOutcome, tokenHash, type RingBook, type BellAction } from '../../lib/ringbook.ts'
 import { newRingKey, RING_GAP_MS } from '../../lib/ring.ts'
 import { ringHost, type RingHost } from './ringhost.ts'
 import type { GroupRoom } from '../../lib/grouproom.ts'
@@ -3540,35 +3540,53 @@ function stopTitleFlash() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) stopTitleFlash() })
 window.addEventListener('focus', stopTitleFlash)
 
-/** In the room with a live session: the in-room knock. Otherwise the ring, when they allow it (SPEC 7.6). */
-const canKnock = (room: Room | null | undefined) => !!room?.conv && room.conv.secured().length > 0 && room.inRoom
+/**
+ * The one button: a knock while they are in the room and heard, the ring when
+ * they are not and allowed it (SPEC 7.6, lib/ringbook.ts `bellAction`).
+ */
+function bellActionFor(room: Room): BellAction {
+  return bellAction({
+    secured: !!room.conv && room.conv.secured().length > 0,
+    inRoom: room.inRoom,
+    presence: room.lastPresence,
+    bell: ACTIVE.ring ? bellState(ringBook?.held[room.contact.pub], nowMs(), lastRang.get(room.contact.pub) ?? 0) : null,
+  })
+}
 function paintKnockButton() {
   const room = activeRoom()
   const btn = $('btn-knock') as HTMLButtonElement
   btn.hidden = !!activeGid // groups have no knock: it would be a room-wide alarm
   if (activeGid || !room) { btn.disabled = true; btn.title = ''; return }
-  if (canKnock(room)) {
+  const act = bellActionFor(room)
+  if (act === 'knock') {
     const can = nowMs() - knockedAt > KNOCK_COOLDOWN_MS
     btn.disabled = !can
     btn.title = tr('Puknij — zwróć uwagę')
     btn.classList.remove('ring')
     return
   }
-  const bell = ACTIVE.ring ? bellState(ringBook?.held[room.contact.pub], nowMs(), lastRang.get(room.contact.pub) ?? 0) : 'none'
-  btn.classList.toggle('ring', bell !== 'none')
-  btn.disabled = bell !== 'ring'
-  btn.title = bell === 'ring' ? tr('Zadzwoń — telefon rozmówcy pokaże „Ktoś dzwoni”')
-    : bell === 'wait' ? tr('Dzwonek był przed chwilą — można znowu za 2 minuty')
+  btn.classList.toggle('ring', act !== 'none')
+  btn.disabled = act !== 'ring'
+  btn.title = act === 'ring' ? tr('Zadzwoń — telefon rozmówcy pokaże „Ktoś dzwoni”')
+    : act === 'wait' ? tr('Dzwonek był przed chwilą — można znowu za 2 minuty')
     : tr('Puknięcie działa tylko, gdy rozmówca jest w pokoju')
 }
 $('btn-knock').addEventListener('click', () => {
   const room = activeRoom()
-  if (room && !canKnock(room) && ACTIVE.ring && bellState(ringBook?.held[room.contact.pub], nowMs(), lastRang.get(room.contact.pub) ?? 0) === 'ring') {
-    void ringContact(room)
+  if (!room || activeGid) return
+  const act = bellActionFor(room)
+  // The diary (lib/diag.ts, `ring:`): what the button chose and why - no name.
+  ecLog(`ring: button -> ${act} (presence ${room.inRoom ? room.lastPresence ?? 'join' : 'out'}, grant ${ringBook?.held[room.contact.pub] ? 'held' : 'none'})`)
+  if (act === 'ring') { void ringContact(room); return }
+  // A refusal is said in the conversation, not in a toast that is gone before it is read.
+  if (act === 'wait') { record(room, { t: 'sys', text: tr('Dzwonek był przed chwilą — można znowu za 2 minuty') }); return }
+  if (act === 'none') {
+    record(room, { t: 'sys', text: ACTIVE.ring && !ringBook?.held[room.contact.pub]
+      ? tr('Rozmówcy nie ma w pokoju, a dzwonić można tylko do kogoś, kto na to pozwolił w aplikacji na telefonie')
+      : tr('Puknięcie działa tylko, gdy rozmówca jest w pokoju') })
     return
   }
-  if (!room?.conv || !room.conv.secured().length) { toast(tr('Puknięcie działa tylko, gdy rozmówca jest w pokoju')); return }
-  room.conv.sendKnock()
+  room.conv!.sendKnock()
   knockedAt = nowMs()
   paintKnockButton()
   setTimeout(paintKnockButton, KNOCK_COOLDOWN_MS + 100)
@@ -3640,9 +3658,22 @@ async function loadRingFor(names: Names, base: Uint8Array | null) {
     // it, and so did every grant this profile gave.
     if (!ringTok && Object.keys(ringBook.given).length) { ringBook.given = {}; persistRing() }
     pushRingKeys()
+    void drainRingLog()
   }
   paintRingSettings()
 }
+
+/**
+ * The phone's record of the last pushes (RingCore.diag: a UTC time and what
+ * happened - shown, refused and why, how long Google held it), into the diary.
+ * Asked at sign-in and whenever the app comes back to the screen - which is
+ * what a person does after a ring.
+ */
+async function drainRingLog() {
+  if (!ringHostRef) return
+  for (const line of await ringHostRef.log()) ecLog(`ring: phone ${line}`)
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void drainRingLog() })
 
 /** Ring them: the capability they gave us and a fresh note, to the broker. */
 async function ringContact(room: Room) {
@@ -3652,12 +3683,14 @@ async function ringContact(room: Room) {
   lastRang.set(pub, nowMs())
   paintKnockButton()
   setTimeout(paintKnockButton, RING_GAP_MS + 100)
-  let status = 0
+  let status = 0, err = ''
+  const t0r = Date.now()
   try {
     const r = await fetch(ACTIVE.ring.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(await ringBody(held, nowMs())) })
     status = r.status
-  } catch { status = 0 }
+  } catch (e: any) { status = 0; err = e?.name ?? 'error' }
   const out = ringOutcome(status)
+  ecLog(`ring: broker ${status || 'unreachable' + (err ? ' (' + err + ')' : '')} -> ${out} in ${Date.now() - t0r} ms`)
   if (out === 'sent') {
     record(room, { t: 'sys', text: tr('🔔 Zadzwoniono — telefon rozmówcy pokaże „Ktoś dzwoni”. Rozmowa zacznie się, gdy otworzy aplikację.') })
     return
@@ -3666,10 +3699,10 @@ async function ringContact(room: Room) {
     delete ringBook!.held[pub]; persistRing()
     record(room, { t: 'sys', text: out === 'gone' ? tr('Rozmówca wyłączył dzwonek — nie można teraz zadzwonić') : tr('Pozwolenie na dzwonienie wygasło — odnowi się, gdy porozmawiacie') })
   } else if (out === 'soon') {
-    toast(tr('Dzwonek był przed chwilą — można znowu za 2 minuty'))
+    record(room, { t: 'sys', text: tr('Dzwonek był przed chwilą — można znowu za 2 minuty') })
   } else {
     lastRang.delete(pub) // nothing happened, so the turn is not used up
-    toast(tr('Nie udało się zadzwonić — spróbuj za chwilę'))
+    record(room, { t: 'sys', text: tr('Dzwonek nie poszedł — {why}. Spróbuj za chwilę.', { why: status ? tr('serwer dzwonka odpowiedział błędem {code}', { code: String(status) }) : tr('nie ma połączenia z serwerem dzwonka') }) })
   }
   paintKnockButton()
 }

@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  grantDue, makeGrant, ringKeys, heldFrom, bellState, ringBody, ringOutcome, tokenHash,
+  grantDue, makeGrant, ringKeys, heldFrom, bellState, bellAction, ringBody, ringOutcome, tokenHash,
   emptyRingBook, loadRingBook, saveRingBook, isRingBook,
 } from '../lib/ringbook.ts'
 import { openCap, openNote, RING_TTL_SEC, RING_GAP_MS } from '../lib/ring.ts'
@@ -88,4 +88,20 @@ test('the record is sealed per identity and comes back as written; anything else
   assert.deepEqual(await loadRingBook(kv, base, names), book)
   const other = await loadRingBook(kv, new Uint8Array(32).fill(1), names)
   assert.ok(isRingBook(other) && Object.keys(other.held).length === 0, 'the wrong base reads as empty')
+})
+
+test('the one button: a knock only while they are heard, otherwise the bell - never a knock into silence', () => {
+  const live = { secured: true, inRoom: true, presence: 'active', bell: 'ring' as const }
+  assert.equal(bellAction(live), 'knock', 'in the room and announcing: knock, even with a grant')
+  assert.equal(bellAction({ ...live, presence: 'away' }), 'knock', 'a hidden window still hears a knock')
+  assert.equal(bellAction({ ...live, presence: 'join' }), 'knock')
+  // "no signal": the app stopped announcing (killed, suspended) - it cannot hear a knock.
+  assert.equal(bellAction({ ...live, presence: 'quiet' }), 'ring', 'quiet is the bell, not a knock')
+  assert.equal(bellAction({ ...live, presence: 'quiet', bell: 'wait' }), 'wait')
+  assert.equal(bellAction({ ...live, presence: 'quiet', bell: 'none' }), 'none', 'quiet and no grant: nothing to send')
+  assert.equal(bellAction({ ...live, inRoom: false, presence: 'leave' }), 'ring')
+  assert.equal(bellAction({ ...live, inRoom: false, presence: 'leave', bell: 'none' }), 'none', 'out of the room without a grant: no knock')
+  assert.equal(bellAction({ ...live, secured: false }), 'ring', 'no session: a knock has no way in')
+  assert.equal(bellAction({ ...live, secured: false, bell: null }), 'none', 'a network without the bell')
+  assert.equal(bellAction({ ...live, presence: 'quiet', bell: null }), 'none')
 })

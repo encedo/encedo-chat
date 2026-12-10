@@ -11,21 +11,37 @@ import com.google.firebase.messaging.RemoteMessage
  * A push arrives (SPEC 7.6). The process may have been dead a second ago and
  * no profile is unlocked: everything here is native, no webview. A note that
  * opens under a ring key on the phone, inside the window, for the first time,
- * shows "Someone is ringing"; anything else is dropped without a word.
+ * shows "Someone is ringing"; anything else is dropped, and the diary says
+ * why (RingCore.diag).
  *
  * Code is ASCII (the repo's rule).
  */
 class RingMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(msg: RemoteMessage) {
         if (!RingCore.isOn(this)) return
-        val note = msg.data["n"] ?: return
-        if (RingCore.noteIsLive(this, note, System.currentTimeMillis())) RingCore.showRing(this)
+        val note = msg.data["n"]
+        if (note == null) { RingCore.diag(this, "push: no note"); return }
+        val now = System.currentTimeMillis()
+        val verdict = RingCore.noteVerdict(this, note, now)
+        // For the diary: how long Google held it, and whether it was delivered
+        // at the priority it was sent with (a demoted push waits for the doze window).
+        val transit = if (msg.sentTime > 0) ", in transit " + ((now - msg.sentTime) / 1000) + " s" else ""
+        val prio = ", priority " + prioName(msg.originalPriority) + "->" + prioName(msg.priority)
+        if (verdict != "ok") { RingCore.diag(this, "push: refused, " + verdict + transit + prio); return }
+        val visible = RingCore.showRing(this)
+        RingCore.diag(this, "push: shown" + (if (visible) "" else " but notifications are off for the app") + transit + prio)
+    }
+
+    private fun prioName(p: Int): String = when (p) {
+        RemoteMessage.PRIORITY_HIGH -> "high"
+        RemoteMessage.PRIORITY_NORMAL -> "normal"
+        else -> "unknown"
     }
 
     // A new token makes every capability sealed for the old one useless. The
     // page compares the token's hash with each grant at the next sign-in and
     // re-grants (lib/ringbook.ts grantDue); nothing to do here.
-    override fun onNewToken(token: String) {}
+    override fun onNewToken(token: String) { RingCore.diag(this, "token: renewed by Google") }
 }
 
 /*

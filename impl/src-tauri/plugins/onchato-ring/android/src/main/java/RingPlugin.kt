@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
  * - disable: delete the token at Google (every capability sealed for it dies
  *   at once, SPEC 7.6), delete the Firebase installation, wipe the ring keys.
  * - keys { slot, keys }: one profile's ring keys, replacing its slot.
+ * - log: what happened to the last pushes (RingCore.diag), drained.
  *
  * Firebase calls block on a worker thread (Tasks.await), never on the main one.
  * Every rejection is a short code the page reads: unavailable, off, error: ...
@@ -111,6 +112,13 @@ class RingPlugin(private val activity: Activity) : Plugin(activity) {
             RingCore.turnOff(ctx)
             invoke.resolve(JSObject())
         }
+    }
+
+    @Command
+    fun log(invoke: Invoke) {
+        val out = JSObject()
+        out.put("lines", org.json.JSONArray(RingCore.drainDiag(ctx)))
+        invoke.resolve(out)
     }
 
     @Command

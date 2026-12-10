@@ -24,6 +24,8 @@ export interface RingHost {
   disable(): Promise<void>
   /** Replace this profile's ring keys on the phone. */
   keys(slot: string, keys: string[]): Promise<void>
+  /** What happened to the last pushes ("<UTC> push: shown, ..."), drained; [] from a host without the record. */
+  log(): Promise<string[]>
 }
 
 const tauriInvoke = (): ((cmd: string, args?: any) => Promise<any>) | null => {
@@ -54,6 +56,13 @@ export function ringHost(): Promise<RingHost | null> {
       },
       disable: async () => { await inv('plugin:onchato-ring|disable') },
       keys: async (slot, keys) => { await inv('plugin:onchato-ring|keys', { slot, keys }) },
+      log: async () => {
+        try {
+          const r = await inv('plugin:onchato-ring|log')
+          // Printable ASCII only, short: it goes into the diary as it is.
+          return Array.isArray(r?.lines) ? r.lines.filter((l: unknown): l is string => typeof l === 'string').slice(-40).map((l: string) => l.replace(/[^\x20-\x7e]/g, '?').slice(0, 160)) : []
+        } catch { return [] }
+      },
     }
     return host
   })())

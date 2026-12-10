@@ -34,6 +34,9 @@ import javax.crypto.spec.SecretKeySpec
  *   an AES key in AndroidKeyStore (no user authentication: a ring arrives with
  *   nobody there to authenticate). Keys only - no name, no profile.
  * - "seen": the nonces of the last notes, so a replay inside the window is dropped.
+ * - "diag": what happened to the last pushes (a UTC time and a state), for the
+ *   page's diary; drained by the plugin's "log". Never the token, the note, or
+ *   which key opened it.
  *
  * Code is ASCII (the repo's rule).
  */
@@ -44,6 +47,7 @@ object RingCore {
     private const val NOTE_LEN = 12 + 8 + 16
     private const val MAX_AGE_MS = 120_000L
     private const val SEEN_MAX = 64
+    private const val DIAG_MAX = 40
     const val CHANNEL = "onchato-ring"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -139,21 +143,55 @@ object RingCore {
      * pinned by docs/kat/ring.json: nonce(12) | AES-256-GCM(rk, nonce, ts u64be,
      * aad "onchato-ring-note-v1").
      */
-    fun noteIsLive(ctx: Context, noteB64: String, nowMs: Long): Boolean {
-        val note = try { Base64.decode(noteB64, Base64.DEFAULT) } catch (e: Exception) { return false }
-        if (note.size != NOTE_LEN) return false
+    fun noteIsLive(ctx: Context, noteB64: String, nowMs: Long): Boolean = noteVerdict(ctx, noteB64, nowMs) == "ok"
+
+    /** The same check, saying why a note is refused: "ok", "malformed", "stale (N s)", "replay", "no key opened it (N keys)". */
+    fun noteVerdict(ctx: Context, noteB64: String, nowMs: Long): String {
+        val note = try { Base64.decode(noteB64, Base64.DEFAULT) } catch (e: Exception) { return "malformed" }
+        if (note.size != NOTE_LEN) return "malformed"
         val nonceB64 = Base64.encodeToString(note, 0, 12, Base64.NO_WRAP)
-        for (rk in allKeys(ctx)) {
+        val keys = allKeys(ctx)
+        for (rk in keys) {
             val ts = try {
                 val c = Cipher.getInstance("AES/GCM/NoPadding")
                 c.init(Cipher.DECRYPT_MODE, SecretKeySpec(rk, "AES"), GCMParameterSpec(128, note, 0, 12))
                 c.updateAAD(NOTE_AAD.toByteArray(Charsets.US_ASCII))
                 ByteBuffer.wrap(c.doFinal(note, 12, note.size - 12)).long
             } catch (e: Exception) { continue }
-            if (Math.abs(nowMs - ts) > MAX_AGE_MS) return false
-            return remember(ctx, nonceB64)
+            val age = nowMs - ts
+            if (Math.abs(age) > MAX_AGE_MS) return "stale (" + (age / 1000) + " s)"
+            return if (remember(ctx, nonceB64)) "ok" else "replay"
         }
-        return false
+        return "no key opened it (" + keys.size + " keys)"
+    }
+
+    // ---- the diary -------------------------------------------------------
+
+    /**
+     * One line about a push for the page's diary (web/src/app.ts drains it
+     * through the plugin's "log" into lib/diag.ts). Only while the ring is on:
+     * the switch off clears it with everything else.
+     */
+    @Synchronized
+    fun diag(ctx: Context, what: String) {
+        if (!isOn(ctx)) return
+        val p = prefs(ctx)
+        val all = try { JSONArray(p.getString("diag", "[]")) } catch (e: Exception) { JSONArray() }
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+        fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        all.put(fmt.format(java.util.Date()) + " " + what)
+        val keep = JSONArray()
+        for (i in maxOf(0, all.length() - DIAG_MAX) until all.length()) keep.put(all.getString(i))
+        p.edit().putString("diag", keep.toString()).apply()
+    }
+
+    /** The lines so far, oldest first; the record is emptied. */
+    @Synchronized
+    fun drainDiag(ctx: Context): List<String> {
+        val p = prefs(ctx)
+        val all = try { JSONArray(p.getString("diag", "[]")) } catch (e: Exception) { JSONArray() }
+        p.edit().remove("diag").apply()
+        return (0 until all.length()).map { all.getString(it) }
     }
 
     /** True the first time a nonce is seen. */
@@ -173,7 +211,7 @@ object RingCore {
     // ---- the notification ------------------------------------------------
 
     /** "Someone is ringing", the same words whoever rang. A tap opens the app. */
-    fun showRing(ctx: Context) {
+    fun showRing(ctx: Context): Boolean {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
@@ -201,5 +239,7 @@ object RingCore {
             .build()
         // One id: a second ring replaces the first instead of stacking.
         nm.notify(0x7269, n)
+        // Posted is not seen: with notifications off for the app the system drops it silently.
+        return nm.areNotificationsEnabled()
     }
 }

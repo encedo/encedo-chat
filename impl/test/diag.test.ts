@@ -33,6 +33,11 @@ test('the connection lines are kept', () => {
   assert.ok(isLifecycle('webrtc: probe=ok'))
   assert.ok(isLifecycle('webrtc: send-failed: rtc_send: not base64'))
   assert.ok(isLifecycle('xfer: failed (channel)'))
+  // The bell, both ends - including what the phone recorded about a push.
+  assert.ok(isLifecycle('ring: button -> ring (presence quiet, grant held)'))
+  assert.ok(isLifecycle('ring: broker 202 -> sent in 312 ms'))
+  assert.ok(isLifecycle('ring: phone 2026-12-10T20:07:49Z push: shown'))
+  assert.equal(isLifecycle('rang "Ewa"'), false, 'a quoted string stays out, whatever word it carries')
 })
 
 test('a stall is written down the moment it happens', () => {

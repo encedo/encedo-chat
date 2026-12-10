@@ -114,6 +114,22 @@ export function bellState(held: HeldGrant | undefined, nowMs: number, lastRingMs
   return nowMs - lastRingMs < RING_GAP_MS ? 'wait' : 'ring'
 }
 
+/**
+ * What the one button does now - the knock and the bell share it (SPEC 7.6).
+ * A knock needs someone to hear it: a session, the contact in the room, and
+ * their presence still arriving. `quiet` (no Announce for 37.5 s, the room
+ * says "no signal") is an app that stopped - killed, suspended, out of range -
+ * and hears nothing, so from there it is the bell, if they allowed it. `bell`
+ * is null in a network without one.
+ */
+export type BellAction = 'knock' | 'ring' | 'wait' | 'none'
+export function bellAction(o: { secured: boolean; inRoom: boolean; presence: string | null | undefined; bell: BellState | null }): BellAction {
+  if (o.secured && o.inRoom && o.presence !== 'quiet' && o.presence !== 'leave') return 'knock'
+  if (o.bell === 'ring') return 'ring'
+  if (o.bell === 'wait') return 'wait'
+  return 'none'
+}
+
 /** The body of `POST /ring`. */
 export async function ringBody(held: HeldGrant, nowMs: number): Promise<{ cap: string; note: string }> {
   return { cap: held.cap, note: b64(await sealNote(unb64(held.rk), nowMs)) }
