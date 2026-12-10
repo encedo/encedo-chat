@@ -101,7 +101,7 @@ import { readSealedKV, writeSealedKV, type Store } from '../../lib/sealedstore.t
 import { namesFor, migrateNamesKey, pinName, type Names } from '../../lib/storenames.ts'
 import { markLeft, unmarkLeft, leftCovers, isLeftMap, type LeftMap } from '../../lib/gleft.ts'
 import { loadPrefs, savePrefs, type Prefs } from '../../lib/prefs.ts'
-import { loadRingBook, saveRingBook, grantDue, makeGrant, ringKeys, heldFrom, bellState, bellAction, ringBody, ringOutcome, tokenHash, type RingBook, type BellAction } from '../../lib/ringbook.ts'
+import { loadRingBook, saveRingBook, grantDue, makeGrant, ringKeys, heldFrom, bellState, bellAction, whoRang, ringBody, ringOutcome, tokenHash, type RingBook, type BellAction } from '../../lib/ringbook.ts'
 import { newRingKey, RING_GAP_MS } from '../../lib/ring.ts'
 import { ringHost, type RingHost } from './ringhost.ts'
 import type { GroupRoom } from '../../lib/grouproom.ts'
@@ -2262,6 +2262,7 @@ async function loadContacts() {
   renderGroups()
   if (activeGid) void activateGroup(activeGid)
   void syncPresence()
+  void claimRings() // the list is what names a caller
 }
 
 /** Contacts we currently show a green dot for, and the ones we hold a light
@@ -3673,7 +3674,36 @@ async function drainRingLog() {
   if (!ringHostRef) return
   for (const line of await ringHostRef.log()) ecLog(`ring: phone ${line}`)
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void drainRingLog() })
+
+/**
+ * Who rang while the app was away. The banner said only "Someone is ringing";
+ * the phone kept each shown ring's note (RingCore "recent", 24 h). A note
+ * opens only under the ring key this profile gave ONE contact, so opening it
+ * here names the caller - in their conversation, inside the open profile,
+ * never on the lock screen. Notes another profile on the phone gave keys for
+ * stay for that profile; the recognised ones are forgotten once written.
+ */
+let claimingRings = false
+async function claimRings() {
+  if (!ringHostRef || !ringBook || !session || claimingRings) return
+  claimingRings = true
+  try {
+    const recent = await ringHostRef.rings()
+    if (!recent.length) return
+    const done: string[] = []
+    for (const r of await whoRang(ringBook.given, recent)) {
+      const contact = contactsCache.find((x) => x.pub === r.pub)
+      if (!contact) continue
+      if (!rooms.has(contact.pub)) await openRoomFor(contact, false)
+      const room = rooms.get(contact.pub)
+      if (!room) continue // not now: the note stays for the next try
+      record(room, { t: 'sys', text: tr('🔔 {name} dzwonił(a) o {time}', { name: contact.name, time: localHHMM(r.at) }) })
+      done.push(r.id)
+    }
+    if (done.length) { ecLog(`ring: ${done.length} ring(s) recognised and written to their conversations`); await ringHostRef.forget(done) }
+  } finally { claimingRings = false }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { void drainRingLog(); void claimRings() } })
 
 /** Ring them: the capability they gave us and a fresh note, to the broker. */
 async function ringContact(room: Room) {

@@ -13,6 +13,10 @@ Decisions taken (the user, 2026-12-09):
   about what it exposes, and can turn it off again at any time.
 - **The desktop app can ring, and cannot be rung.** A deliberate decision: no push on desktop.
 - A capability lives **7 days**.
+- **Who rang is shown inside the app, never on the notification** (the user,
+  2026-12-10): the phone keeps each shown ring's note for 24 h; once a profile is
+  open, the note opens under one contact's ring key and their conversation says
+  so. The lock screen still says only "Someone is ringing" (SPEC 7.6, Who rang).
 
 ## Why
 

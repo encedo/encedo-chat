@@ -25,6 +25,8 @@ import java.util.concurrent.TimeUnit
  *   at once, SPEC 7.6), delete the Firebase installation, wipe the ring keys.
  * - keys { slot, keys }: one profile's ring keys, replacing its slot.
  * - log: what happened to the last pushes (RingCore.diag), drained.
+ * - rings: the notes of the rings shown in the last 24 h ({ id, note, at }),
+ *   for the page to say who rang; forget { ids }: the ones it recognised.
  *
  * Firebase calls block on a worker thread (Tasks.await), never on the main one.
  * Every rejection is a short code the page reads: unavailable, off, error: ...
@@ -43,6 +45,11 @@ class FcmConfig {
 @InvokeArg
 class EnableArgs {
     lateinit var fcm: FcmConfig
+}
+
+@InvokeArg
+class ForgetArgs {
+    var ids: Array<String> = arrayOf()
 }
 
 @InvokeArg
@@ -112,6 +119,20 @@ class RingPlugin(private val activity: Activity) : Plugin(activity) {
             RingCore.turnOff(ctx)
             invoke.resolve(JSObject())
         }
+    }
+
+    @Command
+    fun rings(invoke: Invoke) {
+        val out = JSObject()
+        out.put("rings", RingCore.recentRings(ctx, System.currentTimeMillis()))
+        invoke.resolve(out)
+    }
+
+    @Command
+    fun forget(invoke: Invoke) {
+        val args = invoke.parseArgs(ForgetArgs::class.java)
+        RingCore.forgetRings(ctx, args.ids.toList())
+        invoke.resolve(JSObject())
     }
 
     @Command

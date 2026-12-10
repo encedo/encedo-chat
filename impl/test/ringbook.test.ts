@@ -5,10 +5,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  grantDue, makeGrant, ringKeys, heldFrom, bellState, bellAction, ringBody, ringOutcome, tokenHash,
+  grantDue, makeGrant, ringKeys, heldFrom, bellState, bellAction, whoRang, ringBody, ringOutcome, tokenHash,
   emptyRingBook, loadRingBook, saveRingBook, isRingBook,
 } from '../lib/ringbook.ts'
-import { openCap, openNote, RING_TTL_SEC, RING_GAP_MS } from '../lib/ring.ts'
+import { openCap, openNote, sealNote, newRingKey, RING_TTL_SEC, RING_GAP_MS } from '../lib/ring.ts'
 import { generateX25519 } from '../lib/x25519.ts'
 import { b64, unb64 } from '../lib/wc.ts'
 import { namesFromKey } from '../lib/storenames.ts'
@@ -104,4 +104,23 @@ test('the one button: a knock only while they are heard, otherwise the bell - ne
   assert.equal(bellAction({ ...live, secured: false }), 'ring', 'no session: a knock has no way in')
   assert.equal(bellAction({ ...live, secured: false, bell: null }), 'none', 'a network without the bell')
   assert.equal(bellAction({ ...live, presence: 'quiet', bell: null }), 'none')
+})
+
+test('who rang: a kept note names the one contact whose key opens it - and nobody for another profile\'s note', async () => {
+  const T = 1_765_000_000_000
+  const rkEwa = newRingKey(), rkJan = newRingKey(), rkOther = newRingKey()
+  const given = { ewaPub: { rk: b64(rkEwa) }, janPub: { rk: b64(rkJan) } }
+  const kept = [
+    { id: 'n1', note: b64(await sealNote(rkJan, T)), at: T + 1500 },
+    { id: 'n2', note: b64(await sealNote(rkOther, T)), at: T + 1500 },   // another profile on the phone
+    { id: 'n3', note: b64(await sealNote(rkEwa, T + 60_000)), at: T + 61_000 },
+    { id: 'n4', note: 'AAAA', at: T },                                    // junk from a broken host
+  ]
+  assert.deepEqual(await whoRang(given, kept), [
+    { id: 'n1', pub: 'janPub', at: T + 1500 },
+    { id: 'n3', pub: 'ewaPub', at: T + 61_000 },
+  ])
+  // A contact no longer allowed has no key here: their note names nobody.
+  assert.deepEqual(await whoRang({ ewaPub: given.ewaPub }, kept.slice(0, 1)), [])
+  assert.deepEqual(await whoRang(given, []), [])
 })

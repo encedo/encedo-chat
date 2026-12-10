@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-rings"
+description = "Enables the rings command without any pre-configured scope."
+commands.allow = ["rings"]
+
+[[permission]]
+identifier = "deny-rings"
+description = "Denies the rings command without any pre-configured scope."
+commands.deny = ["rings"]

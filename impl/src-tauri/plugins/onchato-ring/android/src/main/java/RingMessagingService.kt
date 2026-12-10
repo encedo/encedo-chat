@@ -29,6 +29,7 @@ class RingMessagingService : FirebaseMessagingService() {
         val prio = ", priority " + prioName(msg.originalPriority) + "->" + prioName(msg.priority)
         if (verdict != "ok") { RingCore.diag(this, "push: refused, " + verdict + transit + prio); return }
         val visible = RingCore.showRing(this)
+        RingCore.keepRing(this, note, now)
         RingCore.diag(this, "push: shown" + (if (visible) "" else " but notifications are off for the app") + transit + prio)
     }
 

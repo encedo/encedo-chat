@@ -26,6 +26,10 @@ export interface RingHost {
   keys(slot: string, keys: string[]): Promise<void>
   /** What happened to the last pushes ("<UTC> push: shown, ..."), drained; [] from a host without the record. */
   log(): Promise<string[]>
+  /** The rings shown in the last 24 h: each note and when it arrived; [] from a host without them. */
+  rings(): Promise<Array<{ id: string; note: string; at: number }>>
+  /** Drop the rings this profile recognised (by `id`). */
+  forget(ids: string[]): Promise<void>
 }
 
 const tauriInvoke = (): ((cmd: string, args?: any) => Promise<any>) | null => {
@@ -63,6 +67,16 @@ export function ringHost(): Promise<RingHost | null> {
           return Array.isArray(r?.lines) ? r.lines.filter((l: unknown): l is string => typeof l === 'string').slice(-40).map((l: string) => l.replace(/[^\x20-\x7e]/g, '?').slice(0, 160)) : []
         } catch { return [] }
       },
+      rings: async () => {
+        try {
+          const r = await inv('plugin:onchato-ring|rings')
+          return Array.isArray(r?.rings)
+            ? r.rings.filter((x: any) => typeof x?.id === 'string' && typeof x?.note === 'string' && Number.isFinite(x?.at))
+              .map((x: any) => ({ id: x.id, note: x.note, at: Number(x.at) }))
+            : []
+        } catch { return [] }
+      },
+      forget: async (ids) => { try { await inv('plugin:onchato-ring|forget', { ids }) } catch {} },
     }
     return host
   })())

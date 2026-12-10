@@ -22,7 +22,7 @@ import { readSealedKV, writeSealedKV } from './sealedstore.ts'
 import type { Names } from './storenames.ts'
 import type { KV } from './migrate.ts'
 import { b64, unb64, sha256 } from './wc.ts'
-import { sealCap, sealNote, newRingKey, RING_TTL_SEC, RING_RENEW_SEC, RING_GAP_MS, RK_LEN, CAP_LEN } from './ring.ts'
+import { sealCap, sealNote, openNote, newRingKey, RING_TTL_SEC, RING_RENEW_SEC, RING_GAP_MS, RK_LEN, CAP_LEN } from './ring.ts'
 
 export interface GivenGrant {
   /** The ring key, base64. */
@@ -128,6 +128,28 @@ export function bellAction(o: { secured: boolean; inRoom: boolean; presence: str
   if (o.bell === 'ring') return 'ring'
   if (o.bell === 'wait') return 'wait'
   return 'none'
+}
+
+/**
+ * Who rang: the phone kept the notes of the rings it showed (with the time
+ * each arrived); a note opens only under the ring key this profile gave one
+ * contact. Returns the recognised ones with that contact's key; the rest -
+ * another profile's on the same phone, or a contact no longer allowed - are
+ * not this profile's to name.
+ */
+export async function whoRang(
+  given: Record<string, { rk: string }>,
+  recent: Array<{ id: string; note: string; at: number }>,
+): Promise<Array<{ id: string; pub: string; at: number }>> {
+  const pubs = Object.keys(given)
+  const keys = pubs.map((p) => unb64(given[p].rk))
+  const out: Array<{ id: string; pub: string; at: number }> = []
+  for (const r of recent) {
+    let opened: { index: number } | null = null
+    try { opened = await openNote(keys, unb64(r.note), r.at) } catch { opened = null }
+    if (opened) out.push({ id: r.id, pub: pubs[opened.index], at: r.at })
+  }
+  return out
 }
 
 /** The body of `POST /ring`. */

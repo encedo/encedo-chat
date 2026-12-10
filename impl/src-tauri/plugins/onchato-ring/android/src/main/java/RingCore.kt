@@ -34,6 +34,10 @@ import javax.crypto.spec.SecretKeySpec
  *   an AES key in AndroidKeyStore (no user authentication: a ring arrives with
  *   nobody there to authenticate). Keys only - no name, no profile.
  * - "seen": the nonces of the last notes, so a replay inside the window is dropped.
+ * - "recent": the notes of the rings shown in the last 24 h, with the time
+ *   each arrived, so the page can say WHO rang once a profile is open (the
+ *   note opens only under that contact's ring key, which lives in the sealed
+ *   profile, not here). The page forgets the ones it recognised.
  * - "diag": what happened to the last pushes (a UTC time and a state), for the
  *   page's diary; drained by the plugin's "log". Never the token, the note, or
  *   which key opened it.
@@ -48,6 +52,8 @@ object RingCore {
     private const val MAX_AGE_MS = 120_000L
     private const val SEEN_MAX = 64
     private const val DIAG_MAX = 40
+    private const val RECENT_MAX = 16
+    private const val RECENT_MS = 24 * 3600_000L
     const val CHANNEL = "onchato-ring"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -163,6 +169,44 @@ object RingCore {
             return if (remember(ctx, nonceB64)) "ok" else "replay"
         }
         return "no key opened it (" + keys.size + " keys)"
+    }
+
+    // ---- who rang ----------------------------------------------------------
+
+    /** A shown ring's note, kept for the page (see "recent" above). */
+    @Synchronized
+    fun keepRing(ctx: Context, noteB64: String, atMs: Long) {
+        val note = try { Base64.decode(noteB64, Base64.DEFAULT) } catch (e: Exception) { return }
+        if (note.size != NOTE_LEN) return
+        val all = recentRings(ctx, atMs)
+        all.put(JSONObject()
+            .put("id", Base64.encodeToString(note, 0, 12, Base64.NO_WRAP))
+            .put("note", Base64.encodeToString(note, Base64.NO_WRAP))
+            .put("at", atMs))
+        val keep = JSONArray()
+        for (i in maxOf(0, all.length() - RECENT_MAX) until all.length()) keep.put(all.getJSONObject(i))
+        prefs(ctx).edit().putString("recent", keep.toString()).apply()
+    }
+
+    /** The kept notes younger than 24 h, oldest first: [{ id, note, at }]. */
+    @Synchronized
+    fun recentRings(ctx: Context, nowMs: Long): JSONArray {
+        val all = try { JSONArray(prefs(ctx).getString("recent", "[]")) } catch (e: Exception) { JSONArray() }
+        val out = JSONArray()
+        for (i in 0 until all.length()) {
+            val r = all.optJSONObject(i) ?: continue
+            if (nowMs - r.optLong("at", 0L) in 0..RECENT_MS) out.put(r)
+        }
+        return out
+    }
+
+    /** The page recognised these: drop them. */
+    @Synchronized
+    fun forgetRings(ctx: Context, ids: List<String>) {
+        val all = recentRings(ctx, System.currentTimeMillis())
+        val keep = JSONArray()
+        for (i in 0 until all.length()) { val r = all.getJSONObject(i); if (r.optString("id") !in ids) keep.put(r) }
+        prefs(ctx).edit().putString("recent", keep.toString()).apply()
     }
 
     // ---- the diary -------------------------------------------------------

@@ -582,6 +582,7 @@ const CATALOG: Record<string, Record<string, Entry>> = {
     'Dzwonek nie poszedł — {why}. Spróbuj za chwilę.': 'The bell did not go out — {why}. Try again in a moment.',
     'serwer dzwonka odpowiedział błędem {code}': 'the ring server answered with error {code}',
     'nie ma połączenia z serwerem dzwonka': 'the ring server cannot be reached',
+    '🔔 {name} dzwonił(a) o {time}': '🔔 {name} rang you at {time}',
     'Rozmówcy nie ma w pokoju, a dzwonić można tylko do kogoś, kto na to pozwolił w aplikacji na telefonie': 'They are not in the room, and you can only ring someone who allowed it in the app on their phone',
     '🔔 {name} pozwala do siebie dzwonić — dzwonek działa także poza pokojem': '🔔 {name} lets you ring them — the bell now works outside the room too',
     '{name} nie pozwala już do siebie dzwonić': '{name} no longer lets you ring them',

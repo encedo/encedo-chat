@@ -1,4 +1,4 @@
 "$schema" = "schemas/schema.json"
 [default]
-description = "The ring: whether the phone can receive one, turning FCM on and off, rotating the token, the device's ring keys, and what happened to the last pushes (for the diary)."
-permissions = ["allow-status", "allow-enable", "allow-disable", "allow-keys", "allow-log"]
+description = "The ring: whether the phone can receive one, turning FCM on and off, rotating the token, the device's ring keys, what happened to the last pushes (for the diary), and the rings shown lately (so the page can say who rang)."
+permissions = ["allow-status", "allow-enable", "allow-disable", "allow-keys", "allow-log", "allow-rings", "allow-forget"]
