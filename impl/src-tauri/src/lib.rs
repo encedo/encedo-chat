@@ -1688,6 +1688,8 @@ mod mobile {
         // and by the decoder itself when it decides the code is too small.
         b.plugin(tauri_plugin_barcode_scanner::init())
             .plugin(tauri_plugin_onchato_bio::init())
+            // The ring (plugins/onchato-ring, SPEC 7.6): FCM only when turned on.
+            .plugin(tauri_plugin_onchato_ring::init())
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_fs::init())

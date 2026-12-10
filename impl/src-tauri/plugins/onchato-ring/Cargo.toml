@@ -1,0 +1,25 @@
+# The phone's half of the ring (SPEC 7.6, WAKE-PLAN.md): Firebase Cloud
+# Messaging started by hand only when the person turns the ring on, the
+# device-bound list of ring keys, and the service that turns a push into
+# "Someone is ringing". Android in Kotlin; iOS registered with no native side
+# yet, so its commands fail and the page offers no device switch there.
+
+[package]
+name = "tauri-plugin-onchato-ring"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+build = "build.rs"
+links = "tauri-plugin-onchato-ring"
+license = "MIT"
+
+[lib]
+name = "tauri_plugin_onchato_ring"
+path = "src/lib.rs"
+
+[dependencies]
+tauri = { version = "2.10", default-features = false }
+
+[build-dependencies]
+tauri-plugin = { version = "2.5", features = ["build"] }

@@ -1,0 +1,67 @@
+/**
+ * ringhost.ts — the page's handle on the phone's half of the ring (SPEC.md 7.6,
+ * src-tauri/plugins/onchato-ring).
+ *
+ * Only a phone can be rung. Here that means: a packaged app whose host answers
+ * `plugin:onchato-ring|status` with `available: true` (Android with Google Play
+ * services). Everywhere else - a browser, the desktop, iOS until it has a
+ * native side, an Android phone without Play services - `ringHost()` gives
+ * null and the page offers no device switch; it can still RING others.
+ *
+ * The host keeps the device switch itself: `on` survives the page, the profile
+ * and a restart, because the push service has to know it with no page at all.
+ */
+
+import type { RingConfig } from '../../lib/network.ts'
+
+export interface RingStatus { available: boolean; on: boolean; token?: string }
+
+export interface RingHost {
+  status(): Promise<RingStatus>
+  /** Start Firebase with the network's client config; resolves to the token. */
+  enable(fcm: RingConfig['fcm']): Promise<string>
+  /** Token deleted at Google, Firebase installation deleted, ring keys wiped. */
+  disable(): Promise<void>
+  /** A new token; every capability sealed for the old one dies. */
+  rotate(): Promise<string>
+  /** Replace this profile's ring keys on the phone. */
+  keys(slot: string, keys: string[]): Promise<void>
+}
+
+const tauriInvoke = (): ((cmd: string, args?: any) => Promise<any>) | null => {
+  const i = (globalThis as any).__TAURI_INTERNALS__
+  return typeof i?.invoke === 'function' ? i.invoke.bind(i) : null
+}
+
+let probed: Promise<RingHost | null> | null = null
+
+/** The host, when this device can be rung; asked once per page. */
+export function ringHost(): Promise<RingHost | null> {
+  return (probed ??= (async () => {
+    const inv = tauriInvoke()
+    if (!inv) return null
+    try {
+      const st = await inv('plugin:onchato-ring|status')
+      if (st?.available !== true) return null
+    } catch { return null } // no plugin (desktop) or no native side (iOS)
+    const host: RingHost = {
+      status: async () => {
+        const r = await inv('plugin:onchato-ring|status')
+        return { available: r?.available === true, on: r?.on === true, ...(typeof r?.token === 'string' ? { token: r.token } : {}) }
+      },
+      enable: async (fcm) => {
+        const r = await inv('plugin:onchato-ring|enable', { fcm })
+        if (typeof r?.token !== 'string' || !r.token) throw new Error('no token')
+        return r.token
+      },
+      disable: async () => { await inv('plugin:onchato-ring|disable') },
+      rotate: async () => {
+        const r = await inv('plugin:onchato-ring|rotate')
+        if (typeof r?.token !== 'string' || !r.token) throw new Error('no token')
+        return r.token
+      },
+      keys: async (slot, keys) => { await inv('plugin:onchato-ring|keys', { slot, keys }) },
+    }
+    return host
+  })())
+}

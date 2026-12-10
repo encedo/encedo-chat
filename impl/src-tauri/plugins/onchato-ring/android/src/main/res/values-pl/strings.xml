@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onchato_ring_title">onchato</string>
+    <string name="onchato_ring_body">Ktoś dzwoni</string>
+    <string name="onchato_ring_channel">Dzwonek</string>
+</resources>

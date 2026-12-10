@@ -64,6 +64,10 @@ tauri-plugin-barcode-scanner = { path = "plugins/barcode-scanner" }
 # behind BiometricPrompt. Ours. Registered on iOS too but with no native side
 # there yet, so its commands fail and the page offers no unlock.
 tauri-plugin-onchato-bio = { path = "plugins/onchato-bio" }
+# The ring (SPEC 7.6, WAKE-PLAN.md): FCM started by hand only when the person
+# turns it on, the phone's ring keys, "Someone is ringing". Ours. Phones only:
+# a desktop rings, it is never rung. No native side on iOS yet.
+tauri-plugin-onchato-ring = { path = "plugins/onchato-ring" }
 # "Save" on a phone. Android's WebView ignores `<a download>` on a blob URL,
 # so the button did nothing there (reported 2026-09-25). The host asks the
 # system where to put the file (dialog: ACTION_CREATE_DOCUMENT, a content://

@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <!-- With the ring OFF the app must not contact Google at all
+             (WAKE-PLAN.md). Firebase's own start-up provider goes; ours starts
+             Firebase only when the ring is on. Token auto-init is off too, so
+             nothing registers before the person says so. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <provider
+            android:name="com.encedo.onchato.ring.RingInitProvider"
+            android:authorities="${applicationId}.onchatoringinit"
+            android:exported="false"
+            android:initOrder="100" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+
+        <service
+            android:name="com.encedo.onchato.ring.RingMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

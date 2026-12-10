@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "ring",
+  "description": "The ring (plugins/onchato-ring, SPEC 7.6): whether the phone can be rung, the device switch (FCM on or off), token rotation and the phone's ring keys. Registered on iOS as well, where it has no native side yet and every command fails, so the page offers no device switch there.",
+  "platforms": [
+    "android",
+    "iOS"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "onchato-ring:allow-status",
+    "onchato-ring:allow-enable",
+    "onchato-ring:allow-disable",
+    "onchato-ring:allow-rotate",
+    "onchato-ring:allow-keys"
+  ]
+}
