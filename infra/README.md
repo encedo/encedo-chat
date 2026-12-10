@@ -1,7 +1,7 @@
 # Infra for file sharing (IPFS)
 
 This file is the IPFS store and the web host's `/f`; the rest of `infra/` has
-its own READMEs (`fput/`, `geoip/`, `health/`, `stun/`, `feedback/`, `nginx/`,
+its own READMEs (`fput/`, `geoip/`, `health/`, `stun/`, `feedback/`, `ring/`, `nginx/`,
 `release/`).
 
 Two machines, and the split between them is the security boundary. The node
