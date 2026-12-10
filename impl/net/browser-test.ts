@@ -139,6 +139,11 @@ const HEADFUL = process.env.HEADFUL === '1'
 // Debug fast-path: GROUP_ONLY=1 runs setup (login + EH-2) then jumps straight to
 // the group scenario, skipping the middle scenarios — cheaper to iterate on.
 const GROUP_ONLY = process.env.GROUP_ONLY === '1'
+// NO_PASSKEY=1 skips the passkey scenario. For a LOCAL run only: on the snap
+// Chromium of the dev machine the virtual authenticator refuses to create a
+// credential (NotAllowed) even on commits CI passed - an environment fault, not
+// ours. CI never sets it, so the scenario keeps its cover there.
+const NO_PASSKEY = process.env.NO_PASSKEY === '1'
 
 // Failover fast-path: FAILOVER=1 gives browser A a node list whose FIRST node is
 // unreachable, so A can only meet B by falling through to the working relay (3b).
@@ -3794,7 +3799,8 @@ async function main() {
     // secret that exists only inside the authenticator. On localhost, a fresh
     // origin: 127.0.0.1 is an IP address, which no passkey can belong to - and
     // that keeps B's profiles there out of it. B comes back signed in.
-    if (B instanceof Browser && SERVE_LOCAL) {
+    if (NO_PASSKEY) step('passkey scenario SKIPPED (NO_PASSKEY=1)')
+    if (B instanceof Browser && SERVE_LOCAL && !NO_PASSKEY) {
       scenario('a passkey opens a software profile; the password stays, and is asked for every 14 days')
       const PK = 'ec-soft-unlock-pk-profil'
       const authn = async (backup: boolean) => (await B.send('WebAuthn.addVirtualAuthenticator', { options: {

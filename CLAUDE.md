@@ -635,7 +635,9 @@ covered by an automated test**; two-identity walkthroughs are by hand.
 | `node net/allowlist-test.ts` | a relay with `--allow-peers` against sessions with stable keys: listed devices meet and talk, an unlisted one is not let in, a removed one is dropped |
 | `node net/stun-probe.ts <host> [--bad]` | our STUN, and that it ignores everything else |
 
-`browser-test` switches: `GROUP_ONLY=1`, `FAILOVER=1`, `RELAY_NODE=<full
+`browser-test` switches: `GROUP_ONLY=1`, `FAILOVER=1`, `NO_PASSKEY=1` (local
+runs only: the snap Chromium's virtual authenticator refuses to create a
+passkey on this machine; CI keeps the scenario), `RELAY_NODE=<full
 multiaddr>` (a bare hostname looks like a dead relay), `RELAY_A`/`RELAY_B`,
 `IPFS_RPC` (without it the file scenarios do not run — use the local Kubo stub),
 `APP_URL`, `HEADFUL`, `SHOT`/`SHOT_DIR`, `CORE=ts`/`CORE_B=ts`, and the
