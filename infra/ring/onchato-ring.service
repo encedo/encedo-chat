@@ -1,0 +1,35 @@
+# systemd - onchato ring broker (encedo-chat/infra/ring, SPEC 7.6)
+# Install:  sudo useradd --system --no-create-home onchato-ring
+#           sudo install -d -m 0750 -o root -g onchato-ring /etc/onchato-ring
+#           node infra/ring/ring.mjs --keygen        # private -> /etc/onchato-ring/broker.key
+#           (the Firebase service account JSON -> /etc/onchato-ring/fcm.json)
+#           sudo chmod 0640 /etc/onchato-ring/*; sudo chgrp onchato-ring /etc/onchato-ring/*
+#           sudo cp onchato-ring.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now onchato-ring
+# Logs:     sudo journalctl -u onchato-ring -f     (counts only: no token, no address)
+#
+# Listens on 127.0.0.1:9203 only - nginx's `location = /ring` is the door.
+# Its own user, not www-data: this one holds the FCM credential and the broker
+# key, the upload and feedback services hold nothing.
+
+[Unit]
+Description=onchato ring broker (encedo-chat)
+After=network.target
+
+[Service]
+Type=simple
+User=onchato-ring
+WorkingDirectory=/opt/github/encedo-chat/infra/ring
+ExecStart=/usr/bin/node ring.mjs
+Environment=NODE_ENV=production
+Environment=RING_KEY=/etc/onchato-ring/broker.key
+Environment=FCM_SA=/etc/onchato-ring/fcm.json
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

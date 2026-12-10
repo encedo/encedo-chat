@@ -31,6 +31,9 @@ limit_conn_status 429;
 # zgłoszenie na kilka minut — 1 r/s z burstem 5 puszcza każde uczciwe użycie
 # i zatrzymuje skrypt, zanim napełni plik.
 limit_req_zone  $binary_remote_addr zone=fb_req:10m rate=1r/s;
+# /ring (infra/ring): a person presses a bell, at most once per contact per
+# 120 s; 10/min per address is far above any honest caller.
+limit_req_zone  $binary_remote_addr zone=ring_req:10m rate=10r/m;
 
 
 # --- HTTP redirect: onchato.com + chat.encedo.com ---
@@ -292,6 +295,31 @@ server {
         proxy_set_header Origin  "";
         proxy_set_header Referer "";
         proxy_pass http://127.0.0.1:9201;
+    }
+
+    location = /ring {
+        # Dzwonek (SPEC 7.6) → infra/ring/ring.mjs (127.0.0.1:9203): otwiera
+        # przepustkę kluczem brokera i podaje notkę do FCM. Nie wie, kto dzwoni
+        # ani do kogo; nic nie zapisuje. CORS jak /feedback (tauri://localhost).
+        if ($request_method = OPTIONS) {
+            add_header Access-Control-Allow-Origin  "*";
+            add_header Access-Control-Allow-Methods "POST, OPTIONS";
+            add_header Access-Control-Allow-Headers "content-type";
+            add_header Access-Control-Max-Age       86400;
+            return 204;
+        }
+        add_header Access-Control-Allow-Origin "*" always;
+
+        limit_except POST OPTIONS { deny all; }
+        limit_req zone=ring_req burst=5 nodelay;
+        client_max_body_size 2k;                    # serwis tnie to samo
+
+        # Bez logu dostępu i bez adresu klienta: przy dzwonku adres i godzina to
+        # jedyne, co broker mógłby powiązać z tokenem telefonu.
+        access_log off;
+        proxy_set_header Origin  "";
+        proxy_set_header Referer "";
+        proxy_pass http://127.0.0.1:9203;
     }
 
     # zahashowane bundle: nazwa zmienia się z treścią → cache na zawsze
