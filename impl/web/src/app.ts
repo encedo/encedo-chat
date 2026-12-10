@@ -101,6 +101,9 @@ import { readSealedKV, writeSealedKV, type Store } from '../../lib/sealedstore.t
 import { namesFor, migrateNamesKey, pinName, type Names } from '../../lib/storenames.ts'
 import { markLeft, unmarkLeft, leftCovers, isLeftMap, type LeftMap } from '../../lib/gleft.ts'
 import { loadPrefs, savePrefs, type Prefs } from '../../lib/prefs.ts'
+import { loadRingBook, saveRingBook, grantDue, makeGrant, ringKeys, heldFrom, bellState, ringBody, ringOutcome, tokenHash, type RingBook } from '../../lib/ringbook.ts'
+import { newRingKey, RING_GAP_MS } from '../../lib/ring.ts'
+import { ringHost, type RingHost } from './ringhost.ts'
 import type { GroupRoom } from '../../lib/grouproom.ts'
 import type { GroupSkdEnv } from '../../lib/envelope.ts'
 // The published relay list, compiled in — see DEFAULT_NODES below for why.
@@ -1059,6 +1062,7 @@ async function signInAs(hem: any, id: { kid: string; handle: string }) {
   await loadSeen(names, base)
   await loadLeft(names, base)
   await loadPrefsFor(names, base)
+  await loadRingFor(names, base)
   await enterApp(
     hemId,
     mergedContactBook(hemContactBook(hem, id.kid), local.verdict === 'tampered' ? taintedBook() : local.book),
@@ -1749,6 +1753,7 @@ async function finishSoftLogin(name: string, id: Identity) {
   await loadSeen(names, base)
   await loadLeft(names, base)
   await loadPrefsFor(names, base)
+  await loadRingFor(names, base)
   await enterApp(id, localOnlyManager(local.verdict === 'tampered' ? taintedBook() : local.book), 'Software')
 }
 
@@ -3520,16 +3525,33 @@ function stopTitleFlash() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) stopTitleFlash() })
 window.addEventListener('focus', stopTitleFlash)
 
+/** In the room with a live session: the in-room knock. Otherwise the ring, when they allow it (SPEC 7.6). */
+const canKnock = (room: Room | null | undefined) => !!room?.conv && room.conv.secured().length > 0 && room.inRoom
 function paintKnockButton() {
   const room = activeRoom()
-  const can = !activeGid && !!room?.conv && room.conv.secured().length > 0 && nowMs() - knockedAt > KNOCK_COOLDOWN_MS
   const btn = $('btn-knock') as HTMLButtonElement
   btn.hidden = !!activeGid // groups have no knock: it would be a room-wide alarm
-  btn.disabled = !can
-  btn.title = activeGid ? '' : (can ? tr('Puknij — zwróć uwagę') : tr('Puknięcie działa tylko, gdy rozmówca jest w pokoju'))
+  if (activeGid || !room) { btn.disabled = true; btn.title = ''; return }
+  if (canKnock(room)) {
+    const can = nowMs() - knockedAt > KNOCK_COOLDOWN_MS
+    btn.disabled = !can
+    btn.title = tr('Puknij — zwróć uwagę')
+    btn.classList.remove('ring')
+    return
+  }
+  const bell = ACTIVE.ring ? bellState(ringBook?.held[room.contact.pub], nowMs(), lastRang.get(room.contact.pub) ?? 0) : 'none'
+  btn.classList.toggle('ring', bell !== 'none')
+  btn.disabled = bell !== 'ring'
+  btn.title = bell === 'ring' ? tr('Zadzwoń — telefon rozmówcy pokaże „Ktoś dzwoni”')
+    : bell === 'wait' ? tr('Dzwonek był przed chwilą — można znowu za 2 minuty')
+    : tr('Puknięcie działa tylko, gdy rozmówca jest w pokoju')
 }
 $('btn-knock').addEventListener('click', () => {
   const room = activeRoom()
+  if (room && !canKnock(room) && ACTIVE.ring && bellState(ringBook?.held[room.contact.pub], nowMs(), lastRang.get(room.contact.pub) ?? 0) === 'ring') {
+    void ringContact(room)
+    return
+  }
   if (!room?.conv || !room.conv.secured().length) { toast(tr('Puknięcie działa tylko, gdy rozmówca jest w pokoju')); return }
   room.conv.sendKnock()
   knockedAt = nowMs()
@@ -3569,6 +3591,168 @@ function knockReceived(room: Room) {
     onClick: () => { void activateRoom(room.contact.pub) },
   })
 }
+
+// ---- the ring (SPEC 7.6, lib/ringbook.ts, WAKE-PLAN.md) ---------------------
+/**
+ * The bell above, for a contact who is NOT in the room: a push through Google
+ * FCM that makes their phone say "Someone is ringing" and nothing else. Only
+ * when they allowed it (a grant they sent us, `held`), only by hand, at most
+ * once per contact per 2 minutes.
+ *
+ * And the other direction, on a phone: the device switch in Settings (off by
+ * default, a warning first, the host keeps it) and, per contact, "let them ring
+ * me" - a grant sent over the 1:1, renewed by itself while consent stands.
+ */
+let ringBook: RingBook | null = null
+let ringNames: Names | null = null, ringBase: Uint8Array | null = null
+let ringHostRef: RingHost | null = null
+/** The FCM token while the device switch is on; null otherwise. */
+let ringTok: string | null = null
+/** envelope id of a grant in flight -> the contact it went to */
+const ringGrantIds = new Map<string, string>()
+const lastRang = new Map<string, number>()
+const persistRing = () => { if (ringNames && ringBook) void saveRingBook(localKV(), ringBase, ringNames, ringBook, (m) => ecLog(m, 'debug')) }
+const pushRingKeys = () => { if (ringHostRef && ringTok && ringBook) void ringHostRef.keys(ringBook.slot, ringKeys(ringBook)).catch((e) => ecLog(`ring keys: ${e}`, 'debug')) }
+
+async function loadRingFor(names: Names, base: Uint8Array | null) {
+  ringNames = names; ringBase = base
+  ringBook = await loadRingBook(localKV(), base, names, (m) => ecLog(m, 'debug'))
+  ringHostRef = ACTIVE.ring ? await ringHost() : null
+  ringTok = null
+  if (ringHostRef) {
+    try { const st = await ringHostRef.status(); ringTok = st.on ? (st.token ?? null) : null } catch (e) { ecLog(`ring status: ${e}`, 'debug') }
+    // The switch went off (here or under another profile): the token died with
+    // it, and so did every grant this profile gave.
+    if (!ringTok && Object.keys(ringBook.given).length) { ringBook.given = {}; persistRing() }
+    pushRingKeys()
+  }
+  paintRingSettings()
+}
+
+/** Ring them: the capability they gave us and a fresh note, to the broker. */
+async function ringContact(room: Room) {
+  const pub = room.contact.pub
+  const held = ringBook?.held[pub]
+  if (!held || !ACTIVE.ring) return
+  lastRang.set(pub, nowMs())
+  paintKnockButton()
+  setTimeout(paintKnockButton, RING_GAP_MS + 100)
+  let status = 0
+  try {
+    const r = await fetch(ACTIVE.ring.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(await ringBody(held, nowMs())) })
+    status = r.status
+  } catch { status = 0 }
+  const out = ringOutcome(status)
+  if (out === 'sent') {
+    record(room, { t: 'sys', text: tr('🔔 Zadzwoniono — telefon rozmówcy pokaże „Ktoś dzwoni”. Rozmowa zacznie się, gdy otworzy aplikację.') })
+    return
+  }
+  if (out === 'expired' || out === 'gone') {
+    delete ringBook!.held[pub]; persistRing()
+    record(room, { t: 'sys', text: out === 'gone' ? tr('Rozmówca wyłączył dzwonek — nie można teraz zadzwonić') : tr('Pozwolenie na dzwonienie wygasło — odnowi się, gdy porozmawiacie') })
+  } else if (out === 'soon') {
+    toast(tr('Dzwonek był przed chwilą — można znowu za 2 minuty'))
+  } else {
+    lastRang.delete(pub) // nothing happened, so the turn is not used up
+    toast(tr('Nie udało się zadzwonić — spróbuj za chwilę'))
+  }
+  paintKnockButton()
+}
+
+/** They allow us to ring them (a grant over the 1:1), or no longer do. */
+function ringGrantReceived(room: Room, g: { cap: string; rk: string; exp: number }) {
+  if (!ringBook) return
+  const held = heldFrom(g)
+  if (!held) { ecLog('ring grant ignored: not a capability of ours', 'debug'); return }
+  const had = !!ringBook.held[room.contact.pub]
+  ringBook.held[room.contact.pub] = held
+  persistRing()
+  if (!had) record(room, { t: 'sys', text: tr('🔔 {name} pozwala do siebie dzwonić — dzwonek działa także poza pokojem', { name: room.contact.name }) })
+  if (room === activeRoom()) paintKnockButton()
+}
+function ringRevokeReceived(room: Room) {
+  if (!ringBook?.held[room.contact.pub]) return
+  delete ringBook.held[room.contact.pub]
+  persistRing()
+  record(room, { t: 'sys', text: tr('{name} nie pozwala już do siebie dzwonić', { name: room.contact.name }) })
+  if (room === activeRoom()) paintKnockButton()
+}
+
+/** A 1:1 is up: hand over (or renew) the grant this contact is due. */
+async function ringMaybeGrant(room: Room) {
+  const pub = room.contact.pub
+  const g = ringBook?.given[pub]
+  if (!g || !ringTok || !ACTIVE.ring || !room.conv || !room.conv.secured().length) return
+  if (!grantDue(g.exp ? g : undefined, Math.floor(nowMs() / 1000), await tokenHash(ringTok))) return
+  const { grant, env } = await makeGrant(ACTIVE.ring.pub, ringTok, Math.floor(nowMs() / 1000), g)
+  ringBook!.given[pub] = grant
+  persistRing()
+  const id = room.conv.sendRingGrant(env.cap, env.rk, env.exp)
+  ringGrantIds.set(id, pub)
+}
+/** The grant envelope was confirmed: the contact holds it. */
+function ringGrantDelivered(id: string): boolean {
+  const pub = ringGrantIds.get(id)
+  if (!pub) return false
+  ringGrantIds.delete(id)
+  const g = ringBook?.given[pub]
+  if (g) { g.ok = true; persistRing() }
+  return true
+}
+
+/** "Let this contact ring me", from the contact window. */
+async function setRingConsent(c: Contact, on: boolean) {
+  if (!ringBook || !ringHostRef || !ringTok) return
+  const room = rooms.get(c.pub)
+  if (on) {
+    ringBook.given[c.pub] = { rk: b64(newRingKey()), exp: 0, tok: '', ok: false }
+    persistRing(); pushRingKeys()
+    if (room) void ringMaybeGrant(room)
+    return
+  }
+  delete ringBook.given[c.pub]
+  persistRing(); pushRingKeys()
+  if (room?.conv?.secured().length) room.conv.sendRingRevoke()
+  // A new token kills every capability this phone ever handed out, theirs
+  // included; the contacts that keep consent get a fresh grant as their 1:1s
+  // come up (the token hash no longer matches, so grantDue says so).
+  try { ringTok = await ringHostRef.rotate() } catch (e) { ecLog(`ring rotate: ${e}`, 'debug') }
+  for (const r of rooms.values()) if (r.contact && ringBook.given[r.contact.pub]) void ringMaybeGrant(r)
+}
+
+/** Settings: the device switch, on a phone that can be rung. */
+function paintRingSettings() {
+  const box = document.getElementById('ring-sec')
+  if (box) box.hidden = !ringHostRef || !ACTIVE.ring
+  const cb = document.getElementById('ring-on') as HTMLInputElement | null
+  if (cb) cb.checked = !!ringTok
+}
+document.getElementById('ring-on')?.addEventListener('change', async (e) => {
+  const cb = e.target as HTMLInputElement
+  if (!ringHostRef || !ACTIVE.ring || !ringBook) { cb.checked = false; return }
+  if (cb.checked) {
+    const { ok } = await ask(tr('Dzwonek przez Google (FCM)'),
+      tr('Po włączeniu Google może zobaczyć, że ten telefon używa onchato i kiedy ktoś do Ciebie dzwoni. Na iPhonie widzi to także Apple. Żaden z nich nie dowie się, kto dzwoni, ani niczego, co piszesz: dzwonek nie niesie treści, a powiadomienie mówi tylko „Ktoś dzwoni”.')
+        + '\n\n' + tr('Dzwonić mogą tylko osoby, którym na to pozwolisz, każdej z osobna (w oknie kontaktu). Możesz to wyłączyć w każdej chwili, i wtedy nikt nie zadzwoni.'),
+      'Włącz', undefined, undefined, 'Nie teraz', false)
+    if (!ok) { cb.checked = false; return }
+    try {
+      ringTok = await ringHostRef.enable(ACTIVE.ring.fcm)
+      pushRingKeys()
+      toast(tr('Dzwonek włączony — pozwól wybranym kontaktom dzwonić w ich oknie'))
+    } catch (err) {
+      cb.checked = false; ringTok = null
+      toast(tr('Nie udało się włączyć dzwonka: {why}', { why: String((err as any)?.message ?? err) }))
+    }
+    return
+  }
+  // Off: every grant this phone gave dies at Google at once; say so to whoever is reachable now.
+  for (const pub of Object.keys(ringBook.given)) rooms.get(pub)?.conv?.secured().length && rooms.get(pub)!.conv!.sendRingRevoke()
+  ringBook.given = {}; persistRing()
+  try { await ringHostRef.disable() } catch (err) { ecLog(`ring disable: ${err}`, 'debug') }
+  ringTok = null
+  toast(tr('Dzwonek wyłączony — nikt nie może do Ciebie dzwonić'))
+})
 
 // ---- reading a QR: pairing, and the one honest verification ----------------
 /**
@@ -6668,7 +6852,7 @@ function noteSecurity(room: Room, peer: string, state: 'handshaking' | 'establis
   if (peer) room.security.set(peer, state)
   else { room.security.clear(); room.security.set('', state) }
   const now = bestSecurity(room)
-  if (now !== was && now === 'established') noteActivity(room, 'ok', tr('Sesja zabezpieczona (EH-2)'))
+  if (now !== was && now === 'established') { noteActivity(room, 'ok', tr('Sesja zabezpieczona (EH-2)')); void ringMaybeGrant(room) }
   if (now !== was && now === 'failed') noteActivity(room, 'warn', tr('Uzgadnianie klucza nie doszło do skutku'))
   if (room === activeRoom()) { paintSecurity(room); paintKnockButton(); paintStatus() }
   // The channel just came up or went down — the contact-list dot is
@@ -6850,10 +7034,13 @@ function openSecInfo() {
     + `<dt>${escapeHtml(tr('Kontakt zapisany'))}</dt><dd>${escapeHtml(src)}</dd>`
     + (c.kid ? `<dt>KID</dt><dd>${escapeHtml(shortKid(c.kid))}</dd>` : '')
     + (rot ? `<dt>${escapeHtml(tr('Następna zmiana pokoju'))}</dt><dd>${escapeHtml(rot)}</dd>` : '')
+    + (ACTIVE.ring && ringBook?.held[c.pub] && ringBook.held[c.pub].exp * 1000 > nowMs() ? `<dt>${escapeHtml(tr('Dzwonek'))}</dt><dd>${escapeHtml(tr('możesz dzwonić do {name}', { name: c.name }))}</dd>` : '')
     + '</dl>'
+    + (ringHostRef && ringTok && ACTIVE.ring ? `<label class="store-opt" style="margin:6px 0 10px"><input type="checkbox" id="ix-ring"${ringBook?.given[c.pub] ? ' checked' : ''}> <span>${escapeHtml(tr('Pozwól {name} dzwonić na ten telefon', { name: c.name }))}</span></label>` : '')
     + `<div class="sn-acts ix-abuse"><button class="btn-ghost" id="ix-report">${escapeHtml(tr('Zgłoś'))}</button>`
     + `<button class="btn-ghost danger" id="ix-block">${escapeHtml(tr('Zablokuj'))}</button></div>`)
   document.getElementById('ix-report')?.addEventListener('click', () => void reportContact(c))
+  document.getElementById('ix-ring')?.addEventListener('change', (e) => void setRingConsent(c, (e.target as HTMLInputElement).checked))
   document.getElementById('ix-block')?.addEventListener('click', () => void blockContact(c))
   const sn = safetyFor(c.pub)
   if (!sn) return
@@ -7540,7 +7727,7 @@ async function runExport(password: string): Promise<boolean> {
   if (!isSealedProfile(blob)) throw new Error(tr('To nie jest profil software — tożsamości z HEM nie da się przenieść plikiem'))
   await unseal(password, blob) // throws BadPassword
   // The network key stays: it is this device's (lib/netkey.ts).
-  const file = await exportProfile(localKV(), name, session?.idKey ?? '', password, nowMs(), storeNames?.prefix ?? '', storeNames ? [storeNames.fixed.netkey] : [])
+  const file = await exportProfile(localKV(), name, session?.idKey ?? '', password, nowMs(), storeNames?.prefix ?? '', storeNames ? [storeNames.fixed.netkey, storeNames.fixed.ring] : [])
   const sink = await beginSave(`onchato-${name}-${new Date(nowMs()).toISOString().slice(0, 10)}.${FILE_EXT}`, saveEnv)
   if (!sink) return false   // the dialog was closed: nothing written, and the modal stays for another try
   try { await sink.write(new Blob([JSON.stringify(file)], { type: 'application/json' })) }
@@ -9643,7 +9830,7 @@ async function openRoomFor(contact: Contact, foreground: boolean) {
       onSecurity: (peer, state) => noteSecurity(room, peer, state),
       onSentVia: (id, via) => noteVia(room, id, via),
       onLog: ecLog,
-      onDelivered: (id, ms) => { if (!noteEditDelivery(room, id, 'ok')) record(room, { t: 'delivery', id, state: 'ok', ms }) },
+      onDelivered: (id, ms) => { if (ringGrantDelivered(id)) return; if (!noteEditDelivery(room, id, 'ok')) record(room, { t: 'delivery', id, state: 'ok', ms }) },
       onUndelivered: (id) => { if (!noteEditDelivery(room, id, 'lost')) record(room, { t: 'delivery', id, state: 'lost' }) },
       onLateDelivered: (id, ms) => { if (!noteEditDelivery(room, id, 'late')) record(room, { t: 'delivery', id, state: 'late', ms }) },
       onMessage: (from, msg, meta) => {
@@ -9669,6 +9856,8 @@ async function openRoomFor(contact: Contact, foreground: boolean) {
       // their own words and inside the window; a correction for a message we no
       // longer hold (the usual case after a reload) simply has nothing to change.
       onKnock: () => knockReceived(room),
+      onRingGrant: (_from, g) => ringGrantReceived(room, g),
+      onRingRevoke: () => ringRevokeReceived(room),
       onEdit: (_from, e) => {
         const ev = findMsgEv(room, e.to)
         if (!acceptEdit(ev ? { mine: ev.kind === 'me', ts: ev.ts } : undefined)) {

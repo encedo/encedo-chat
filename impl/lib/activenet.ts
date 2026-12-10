@@ -23,7 +23,7 @@
  * keys it always had (`ec-nodes`, `ec-transport`), another network gets its
  * own (`ec-nodes:<id>`, `ec-transport:<id>`).
  */
-import type { NetworkProfile, AppAddress } from './network.ts'
+import type { NetworkProfile, AppAddress, RingConfig } from './network.ts'
 import { loadRegistry, refreshNetwork, type KVLike, type NetworkPolicy, type OperatorProfile } from './netprofile.ts'
 import type { PublishedNode } from './nodelist.ts'
 
@@ -46,6 +46,8 @@ export interface ActiveNetwork {
   expired: boolean
   rootPub?: string
   profileUrls?: string[]
+  /** The ring (SPEC 7.6): the built-in network's only - the Firebase project is the apps' own. */
+  ring?: RingConfig
 }
 
 export const LAST_NET_KEY = 'ec-last-net'
@@ -64,6 +66,7 @@ export function builtinNetwork(net: NetworkProfile, nodes: PublishedNode[], id =
   return {
     id, builtin: true, operator: net.operator, nodes, stores: net.stores, app: net.app, legacyApp: net.legacyApp,
     feedback: net.feedback, home: net.home, policy: {}, expired: false,
+    ...(net.ring ? { ring: net.ring } : {}),
   }
 }
 

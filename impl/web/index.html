@@ -1023,6 +1023,8 @@
   .store-opt{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--body);cursor:pointer;padding:7px 10px;border:1px solid var(--border);border-radius:8px}
   #btn-knock{width:30px;height:30px}
   #btn-knock:disabled{opacity:.45}
+  /* The same button rings a contact who is not in the room (SPEC 7.6): accent when it can. */
+  #btn-knock.ring:not(:disabled){color:var(--accent)}
   .qr-box{display:grid;place-items:center;background:#fff;border-radius:10px;padding:12px;margin:10px 0}
   .qr-box svg{display:block;max-width:100%;height:auto}
   /* Read from a phone held at arm's length across a table: as big as the window allows. */
@@ -2260,6 +2262,13 @@
       <label class="store-opt"><input type="radio" name="nmode" value="quiet"> <span data-i18n="Tylko „coś przyszło”">Tylko „coś przyszło”</span></label>
     </div>
     <div class="d-note" id="notify-note" data-i18n="Powiadomienie pojawia się tylko wtedy, gdy okno aplikacji nie jest na wierzchu. Treść wiadomości nie trafia do niego nigdy — powiadomienie widać na ekranie blokady i w historii powiadomień systemu, czyli w miejscach, w których ta aplikacja nic innego nie zostawia.">Powiadomienie pojawia się tylko wtedy, gdy okno aplikacji nie jest na wierzchu. Treść wiadomości nie trafia do niego nigdy — powiadomienie widać na ekranie blokady i w historii powiadomień systemu, czyli w miejscach, w których ta aplikacja nic innego nie zostawia.</div>
+    <div id="ring-sec" hidden>
+      <div class="d-section" data-i18n="Dzwonek">Dzwonek</div>
+      <div class="store-opts" style="padding:0 16px 12px">
+        <label class="store-opt"><input type="checkbox" id="ring-on"> <span data-i18n="Pozwól dzwonić na ten telefon (Google FCM)">Pozwól dzwonić na ten telefon (Google FCM)</span></label>
+      </div>
+      <div class="d-note" data-i18n="Gdy aplikacja śpi albo jest zamknięta, wybrane kontakty mogą zadzwonić: telefon pokaże tylko „Ktoś dzwoni”, bez imienia i bez treści. Działa przez Google FCM i dlatego jest domyślnie wyłączone. Komu wolno dzwonić, ustawiasz w oknie kontaktu.">Gdy aplikacja śpi albo jest zamknięta, wybrane kontakty mogą zadzwonić: telefon pokaże tylko „Ktoś dzwoni”, bez imienia i bez treści. Działa przez Google FCM i dlatego jest domyślnie wyłączone. Komu wolno dzwonić, ustawiasz w oknie kontaktu.</div>
+    </div>
     <div class="d-section" data-i18n="Obrazy i głosówki">Obrazy i głosówki</div>
     <div class="store-opts" id="img-opts" style="padding:0 16px 12px">
       <label class="store-opt"><input type="checkbox" id="img-auto"> <span data-i18n="Pobieraj automatycznie obrazy i głosówki od kontaktów">Pobieraj automatycznie obrazy i głosówki od kontaktów</span></label>
