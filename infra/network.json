@@ -7,5 +7,16 @@
   "stores": ["https://onchato.com"],
   "manifestUrls": ["https://onchato.com/release/manifest.json"],
   "feedback": "https://onchato.com/feedback",
-  "home": "https://onchato.com/"
+  "home": "https://onchato.com/",
+  "ring": {
+    "url": "https://onchato.com/ring",
+    "pub": "KAEo8LiNxUK1YQnKbP4z7VC/3UuuLEEIRRsSUwORy3w=",
+    "fcm": {
+      "projectId": "onchato-6df28",
+      "apiKey": "AIzaSyA23o19iXTDNo--jshLeeFXe6AwtPMgwUY",
+      "senderId": "1090692936707",
+      "androidAppId": "1:1090692936707:android:724be03dfbefab39408a36",
+      "iosAppId": "1:1090692936707:ios:7357317a6b66bc9a408a36"
+    }
+  }
 }
