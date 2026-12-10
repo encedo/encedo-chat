@@ -3725,14 +3725,13 @@ async function setRingConsent(c: Contact, on: boolean) {
     if (room) void ringMaybeGrant(room)
     return
   }
+  // Their ring key leaves the phone: a ring of theirs may still arrive until
+  // their capability expires (7 days at most), and opens with no key here, so
+  // nothing is shown. The token stays - a new one would cost every other
+  // contact their grant until the next 1:1 (the user's call, 2026-12-10).
   delete ringBook.given[c.pub]
   persistRing(); pushRingKeys()
   if (room?.conv?.secured().length) room.conv.sendRingRevoke()
-  // A new token kills every capability this phone ever handed out, theirs
-  // included; the contacts that keep consent get a fresh grant as their 1:1s
-  // come up (the token hash no longer matches, so grantDue says so).
-  try { ringTok = await ringHostRef.rotate() } catch (e) { ecLog(`ring rotate: ${e}`, 'debug') }
-  for (const r of rooms.values()) if (r.contact && ringBook.given[r.contact.pub]) void ringMaybeGrant(r)
 }
 
 /** Settings: the device switch, on a phone that can be rung. */

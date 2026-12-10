@@ -23,7 +23,6 @@ import java.util.concurrent.TimeUnit
  * - enable { fcm }: store the client config, start Firebase, fetch the token.
  * - disable: delete the token at Google (every capability sealed for it dies
  *   at once, SPEC 7.6), delete the Firebase installation, wipe the ring keys.
- * - rotate: a new token for a revocation of one contact; the old one dies.
  * - keys { slot, keys }: one profile's ring keys, replacing its slot.
  *
  * Firebase calls block on a worker thread (Tasks.await), never on the main one.
@@ -111,18 +110,6 @@ class RingPlugin(private val activity: Activity) : Plugin(activity) {
             }
             RingCore.turnOff(ctx)
             invoke.resolve(JSObject())
-        }
-    }
-
-    @Command
-    fun rotate(invoke: Invoke) {
-        if (!RingCore.isOn(ctx)) return invoke.reject("off")
-        background(invoke) {
-            RingCore.start(ctx)
-            Tasks.await(FirebaseMessaging.getInstance().deleteToken(), 30, TimeUnit.SECONDS)
-            val out = JSObject()
-            out.put("token", token())
-            invoke.resolve(out)
         }
     }
 

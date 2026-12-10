@@ -22,8 +22,6 @@ export interface RingHost {
   enable(fcm: RingConfig['fcm']): Promise<string>
   /** Token deleted at Google, Firebase installation deleted, ring keys wiped. */
   disable(): Promise<void>
-  /** A new token; every capability sealed for the old one dies. */
-  rotate(): Promise<string>
   /** Replace this profile's ring keys on the phone. */
   keys(slot: string, keys: string[]): Promise<void>
 }
@@ -55,11 +53,6 @@ export function ringHost(): Promise<RingHost | null> {
         return r.token
       },
       disable: async () => { await inv('plugin:onchato-ring|disable') },
-      rotate: async () => {
-        const r = await inv('plugin:onchato-ring|rotate')
-        if (typeof r?.token !== 'string' || !r.token) throw new Error('no token')
-        return r.token
-      },
       keys: async (slot, keys) => { await inv('plugin:onchato-ring|keys', { slot, keys }) },
     }
     return host

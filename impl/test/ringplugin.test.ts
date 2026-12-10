@@ -26,7 +26,7 @@ const JAVA = [...PLUGIN, 'android', 'src', 'main', 'java']
 
 test('every command the page sends exists in build.rs and the Kotlin plugin, and is allowed', () => {
   const sent = new Set([...read('web', 'src', 'ringhost.ts').matchAll(/plugin:onchato-ring\|([a-z_]+)/g)].map((m) => m[1]))
-  assert.deepEqual([...sent].sort(), ['disable', 'enable', 'keys', 'rotate', 'status'])
+  assert.deepEqual([...sent].sort(), ['disable', 'enable', 'keys', 'status'])
   const m = read(...PLUGIN, 'build.rs').match(/COMMANDS: &\[&str\] = &\[([^\]]*)\]/)
   const have = new Set([...m![1].matchAll(/"([a-z_]+)"/g)].map((x) => x[1]))
   const kt = new Set([...read(...JAVA, 'RingPlugin.kt').matchAll(/@Command\s+fun\s+([a-zA-Z_]+)\s*\(/g)].map((x) => x[1]))

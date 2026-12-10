@@ -535,7 +535,7 @@ A fresh ephemeral per seal makes two contacts' capabilities for one token unrela
 
 **Ring keys on the phone.** The ring keys of every profile on the device are kept outside the sealed stores of §10, under a device-bound key, so a ring can be checked with no profile unlocked. They are keys only, with no name or profile attached.
 
-**Renewal and revocation.** `exp` is 7 days after sealing. While consent stands, `B` sends a fresh grant on an established 1:1 once the held one is past half its life, and after any change of the FCM token. Revoking one contact: `B` deletes its ring key, sends `ring-revoke`, and replaces its FCM token, re-granting the contacts that keep consent as their 1:1s come up; the old token dies at Google, so every capability ever issued under it stops at once. Turning the device switch off deletes the token and every ring key and sends `ring-revoke` to every grantee. Removing a contact revokes its grant.
+**Renewal and revocation.** `exp` is 7 days after sealing. While consent stands, `B` sends a fresh grant on an established 1:1 once the held one is past half its life, and after any change of the FCM token. Revoking one contact: `B` deletes its ring key, stops renewing, and sends `ring-revoke`; the FCM token stays. The contact's capability still reaches the phone until `exp` (7 days at most); on Android its note opens under no ring key and nothing is shown, on iOS the system shows the alert without asking the app, so there the revoked contact can still ring until `exp`. Turning the device switch off deletes the token at Google, so every capability ever issued under it stops at once, deletes every ring key and sends `ring-revoke` to every grantee. Removing a contact revokes its grant.
 
 ---
 

@@ -163,12 +163,14 @@ an old replay or noise.
 - A capability lives **7 days**. While consent stands, B sends a fresh
   `ring-grant` when the 1:1 is up and the capability is past half its life,
   and whenever the FCM token changes.
-- **Revoking one contact**: B deletes `rk_A`, stops renewing it, sends
-  `ring-revoke` as a courtesy, and **rotates the FCM token** (`deleteToken` +
-  new token) and re-issues grants to the contacts who keep consent (each as
-  its 1:1 comes up; until then they have no bell). The rotation makes the
-  revocation immediate on both platforms; without it, iOS would show A's rings
-  until `exp`. The broker needs no list.
+- **Revoking one contact**: B deletes `rk_A`, stops renewing it and sends
+  `ring-revoke` as a courtesy. **The FCM token stays** (the user's call,
+  2026-12-10): rotating it would cost every other granted contact their bell
+  until their next 1:1. A's capability keeps reaching the phone until `exp`
+  (7 days at most); on Android the note opens under no key and nothing is
+  shown. On iOS the system shows the alert without asking the app, so there A
+  can still ring until `exp` - to be settled when the iOS side is built
+  (rotate on iOS only, or the filtering extension). The broker needs no list.
 - **Removing a contact** revokes. **Turning the device switch off** revokes everybody (above).
 
 ## Ring keys on the device
@@ -206,9 +208,10 @@ the ring keys of all its profiles outside the sealed stores:
   messenger that does not ring through CallKit.
 - The alert text is fixed and localised on the phone (`loc-key`, the string
   ships in the app), so the broker sends no words.
-- **v1 has no Notification Service Extension**: the text never needs changing,
-  and revocation is immediate anyway (token rotation). What it costs: a replay
-  of a valid note within the broker's limit shows again. Dropping needs an
+- **v1 has no Notification Service Extension**: the text never needs changing.
+  What it costs: a replay of a valid note within the broker's limit shows
+  again, and a revoked contact can still ring until its capability expires
+  (Renewal and revocation, above). Dropping needs an
   extension plus the `com.apple.developer.usernotifications.filtering`
   entitlement - a later stage, if it matters.
 
@@ -258,8 +261,8 @@ Groups: not in v1.
 ## Abuse
 
 - A contact who rings too often: the app's and the broker's limits cap it, and B revokes.
-- A stolen capability: works only until `exp` or the next token rotation, only
-  through the limit, and on Android only while its ring key is on B's phone.
+- A stolen capability: works only until `exp` or until B turns the switch off,
+  only through the limit, and on Android only while its ring key is on B's phone.
 - A flood at `/ring`: a per-IP nginx limit like the ones on `/f`, and a body cap of a few KB.
 - A replayed note: `ts` within 2 minutes plus the seen set (Android); the broker's limit (iOS v1).
 
@@ -276,7 +279,7 @@ Groups: not in v1.
    iOS alert), tests with a stubbed FCM, a sibling of `fput`/`feedback` on
    `onchato.com` (unit + nginx location), `ring` in `network.json`.
 3. **App**: the device switch with the warning, the per-contact switch, the
-   bell in the conversation (every client), renewal, revocation with token rotation.
+   bell in the conversation (every client), renewal, revocation (the key, not the token).
 4. **Android**: Firebase with auto-init off, the ring keys in the Keystore, the
    messaging service and the notification; a network capture proving the
    switched-off app never reaches Google.
@@ -286,6 +289,6 @@ Groups: not in v1.
 
 ## Open questions
 
-- The per-contact revocation rotates the token, so the other granted contacts
-  lose their bell until their 1:1 comes up and a new grant arrives. Acceptable,
-  or keep a lighter "delete the key only" (immediate on Android, at `exp` on iOS)?
+- iOS: the per-contact revocation deletes the key only, which the system's
+  alert never consults - rotate the token on iOS only, or the filtering
+  extension? Settled when the iOS side is built.
