@@ -65,7 +65,7 @@
   <header>
     <p class="eyebrow">onchato &middot; privacy</p>
     <h1>Privacy policy</h1>
-    <p class="date">Effective from 10 October 2026</p>
+    <p class="date">Effective from 10 December 2026</p>
   </header>
 
   <p class="lead">onchato is a messenger with no account and no message server.
@@ -95,8 +95,10 @@
   <div>
     <h2>3. What we do not collect</h2>
     <p>We do not ask for a phone number, an e-mail address or a name. We use no
-      analytics, no advertising, no tracking and no push notifications through
-      Google's or Apple's servers. We do not sell data or share it for marketing.</p>
+      analytics, no advertising and no tracking. Messages never travel through
+      Google's or Apple's push servers; the one push we use is the optional
+      ring (section 7), which you turn on yourself. We do not sell data or share
+      it for marketing.</p>
   </div>
 
   <div>
@@ -144,7 +146,41 @@
   </div>
 
   <div>
-    <h2>7. The Feedback form</h2>
+    <h2>7. The ring (optional)</h2>
+    <p>The ring lets contacts you choose wake your phone while the app is closed
+      or asleep, so that you open it and the two of you can talk. It is a
+      doorbell, not a way to deliver messages: a ring carries no message content
+      and does not say who is ringing - your phone shows only &ldquo;Someone is
+      ringing&rdquo;. Messages still travel only as described above, between the
+      two of you, once you open the app.</p>
+    <p>The ring is <strong>off by default</strong>. You turn it on in Settings,
+      after a warning, and then allow it contact by contact. A contact you
+      allowed can ring you from any version of the app; only a phone can be
+      rung (the Android app today).</p>
+    <ul>
+      <li><strong>Google</strong> (Firebase Cloud Messaging) gives your phone a
+        push address (a token) and delivers each ring. Google therefore learns
+        that this installation uses onchato and when it is rung; on an iPhone,
+        Apple's push service learns the same. While the ring is off, the app does
+        not contact Google for it at all.</li>
+      <li>Your contact receives your push address only <strong>sealed for our
+        ring server</strong>, so they cannot read it, and two contacts cannot
+        tell that they ring the same phone. To ring, their app sends it to our
+        ring server, which opens it and hands the ring to Google. The ring server
+        sees the push address, the time and the caller's IP address, but not who
+        rings whom. It keeps no log of rings; to enforce the limits (one ring per
+        contact every 2 minutes, a daily cap) it keeps a one-way hash of the push
+        address with a counter, in memory, until the next day.</li>
+      <li>A permission to ring lasts 7 days and is renewed while you keep talking
+        with that contact. If you withdraw it, rings from that contact are no
+        longer shown and the permission lapses within 7 days. Turning the ring
+        off in Settings deletes the push address at Google: from then on nobody
+        can ring you.</li>
+    </ul>
+  </div>
+
+  <div>
+    <h2>8. The Feedback form</h2>
     <p>If you send a report, we receive what you write and, if you leave the box
       ticked, technical data: the app version and the kind of browser or system.
       You see the exact content before sending. You give a contact address only if
@@ -155,7 +191,7 @@
   </div>
 
   <div>
-    <h2>8. Data on your device</h2>
+    <h2>9. Data on your device</h2>
     <p>Contacts, settings, pinned messages and your password-sealed profile are
       stored locally on your device (pinned messages and the profile encrypted).
       We have no access to them. You remove them by deleting the profile in the
@@ -164,27 +200,31 @@
   </div>
 
   <div>
-    <h2>9. App permissions</h2>
+    <h2>10. App permissions</h2>
     <p>The camera is used only to scan QR codes. The microphone is used only to
       record voice messages, and only while you press the button. Notifications
       tell you a message arrived without showing its content. On Android the app
       keeps a background service so conversations work with the screen locked,
-      because we do not use push notifications.</p>
+      because messages never come through push notifications; the only push is
+      the optional ring (section 7).</p>
   </div>
 
   <div>
-    <h2>10. Who processes data for us</h2>
+    <h2>11. Who processes data for us</h2>
     <ul>
       <li><strong>Hosting:</strong> LumaDock (servers in London and Frankfurt) and
         DigitalOcean (Amsterdam).</li>
       <li><strong>GitHub (USA):</strong> app downloads and update checks. GitHub
         sees your IP address then. The transfer relies on the EU–US Data Privacy
         Framework.</li>
+      <li><strong>Google (USA):</strong> Firebase Cloud Messaging, only for the
+        ring and only if you turn it on (section 7). The transfer relies on the
+        EU–US Data Privacy Framework.</li>
     </ul>
   </div>
 
   <div>
-    <h2>11. Legal bases (GDPR)</h2>
+    <h2>12. Legal bases (GDPR)</h2>
     <ul>
       <li>Server logs and statistics: legitimate interest, the security and
         operation of the service (Art. 6(1)(f)).</li>
@@ -194,26 +234,30 @@
         service (Art. 6(1)(f)).</li>
       <li>Relaying messages and files: providing the service you ask for
         (Art. 6(1)(b)).</li>
-      <li>The Feedback form: your consent (Art. 6(1)(a)).</li>
+      <li>The ring: providing the feature you turned on (Art. 6(1)(b)).</li>
+      <li>The Feedback form: our legitimate interest in answering reports and
+        improving the app (Art. 6(1)(f)). Sending a report is your choice, and
+        you can ask us to delete it at any time.</li>
     </ul>
   </div>
 
   <div>
-    <h2>12. Your rights</h2>
+    <h2>13. Your rights</h2>
     <p>You have the right of access, rectification, erasure, restriction of
       processing and objection, and the right to lodge a complaint with the
       President of the Personal Data Protection Office (PUODO) in Poland or the
-      supervisory authority where you live. Apart from server logs and Feedback
-      reports, we hold no data that could be linked to you.</p>
+      supervisory authority where you live. Apart from server logs, Feedback
+      reports and, while you use the ring, its short-lived counters, we hold no
+      data that could be linked to you.</p>
   </div>
 
   <div>
-    <h2>13. Children</h2>
-    <p>The app is not intended for anyone under 16.</p>
+    <h2>14. Children</h2>
+    <p>The app is not intended for anyone under 13.</p>
   </div>
 
   <div>
-    <h2>14. Changes</h2>
+    <h2>15. Changes</h2>
     <p>Changes to this policy will be announced on this page with a new effective
       date.</p>
   </div>
