@@ -22,8 +22,9 @@
  *      (release-manifest.mjs is for that);
  *   5. the key in the token is the host's root key (the fresh signature is
  *      verified against it before anything is uploaded).
- * Then, 6, the verification chain goes to the operator's IPFS node, one folder
- * per version (scripts/lib/ipfs-publish.mjs: README, manifest + signature,
+ * Then, 6, the verification chain goes to the operator's IPFS node, flat in
+ * one folder, each name prefixed with the tag (scripts/lib/ipfs-publish.mjs:
+ * README, manifest + signature,
  * index.html, its bundle, nodes.json, CI's reproducibility report). The
  * approval stands if this step fails; `--publish-only <tag>` repeats it
  * without a signature, for the tag the live manifest names.
@@ -36,11 +37,15 @@
  *     "upload":   "bs1.onchato.com:/var/lib/onchato/release/",
  *     "root_pub": "<base64 Ed25519 public key>",
  *     "slot":     "9c",
- *     "ipfs":     { "rpc": "https://rpc.ipfs.encedo.com", "dir": "/onchato_official",
+ *     "ipfs":     { "rpc": "https://webui.ipfs.encedo.com", "dir": "/onchato_official",
  *                   "gateway": "https://ipfs.encedo.com" }
  *   }
- * Without "ipfs" step 6 is skipped and says so. The RPC answers only from the
- * addresses on its allow-list - run this from one of them.
+ * Without "ipfs" step 6 is skipped and says so. Step 6 needs the node's files/*
+ * calls, which `rpc.ipfs.encedo.com` refuses by design (add and cat only), so
+ * "rpc" is the management route: its IP list (run this from one of those
+ * addresses) and HTTP basic auth. The login and password are never stored:
+ * IPFS_RPC_USER / IPFS_RPC_PASS from the environment, otherwise asked for here
+ * (the password is not echoed).
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -51,7 +56,7 @@ import { createInterface } from 'node:readline/promises'
 import { cidV1Raw } from '../impl/lib/cid.ts'
 import { verifyManifest } from '../impl/lib/manifest.ts'
 import { signFileYubikey, yubikeyPreflight } from './yubikey-sign.mjs'
-import { publishRelease, releaseReadme, localCids, sha384 } from './lib/ipfs-publish.mjs'
+import { publishRelease, releaseReadme, localCids, sha384, publishedName } from './lib/ipfs-publish.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const HOSTS = join(homedir(), '.config', 'onchato-ops', 'hosts')
@@ -159,7 +164,7 @@ function chainFiles(manifestRaw, manifestSig) {
     [built.bundle]: bundle,
     'nodes.json': new Uint8Array(readFileSync(join(worktree, 'infra', 'nodes.json'))),
   }
-  if (ciReport) files[`reproducible-${tag}.md`] = new TextEncoder().encode(ciReport)
+  if (ciReport) files['reproducible.md'] = new TextEncoder().encode(ciReport)
   return files
 }
 const DESCRIBE = {
@@ -167,13 +172,31 @@ const DESCRIBE = {
   'manifest.sig': 'its Ed25519 signature by the root key',
   'index.html': 'the page; its CID is the manifest\'s web.cid',
   'nodes.json': 'the node list; its CID is the manifest\'s nodes.cid',
-  [`reproducible-${tag}.md`]: 'CI\'s report: two builds of the tag, one CID',
+  'reproducible.md': 'CI\'s report: two builds of the tag, one CID',
 }
 async function releaseNotes() {
   try { return run('gh', ['release', 'view', tag, '--repo', 'encedo/encedo-chat', '--json', 'body', '--jq', '.body'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }) } catch {}
   try { const r = await fetch(`https://api.github.com/repos/encedo/encedo-chat/releases/tags/${tag}`); if (r.ok) return (await r.json()).body ?? '' } catch {}
   return ''
 }
+/** The management route's login: the environment, else the terminal. Never stored. */
+async function ipfsAuth() {
+  const user = process.env.IPFS_RPC_USER, pass = process.env.IPFS_RPC_PASS
+  if (user && pass) return { user, pass }
+  if (!process.stdin.isTTY) return null
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true })
+  try {
+    const u = user || (await rl.question('  IPFS login: ')).trim()
+    process.stdout.write('  IPFS password: ')
+    const out = rl.output
+    rl._writeToOutput = () => {} // nothing typed is echoed
+    const p = await rl.question('')
+    rl._writeToOutput = (t) => out.write(t)
+    process.stdout.write('\n')
+    return u && p ? { user: u, pass: p } : null
+  } finally { rl.close() }
+}
+
 /** Step 6; returns false when it could not be done (the caller decides what that means). */
 async function publish(manifest, manifestRaw, manifestSig) {
   step('6/6 the verification chain on IPFS')
@@ -184,20 +207,22 @@ async function publish(manifest, manifestRaw, manifestSig) {
   if (DRY) {
     const local = await localCids(files)
     for (const [n, c] of Object.entries(expect)) if (local[n] !== c) fail(`${n} is ${local[n]} here, the manifest names ${c}`)
-    for (const n of Object.keys(files)) console.log(`  would add ${n}${local[n] ? ' ' + local[n] : ''}`)
-    console.log(`  to ${cfg.rpc}, into ${cfg.dir}/${tag}/ with a README.md`)
+    for (const n of Object.keys(files)) console.log(`  would add ${publishedName(tag, n)}${local[n] ? ' ' + local[n] : ''}`)
+    console.log(`  to ${cfg.rpc}, into ${cfg.dir}/ with ${publishedName(tag, 'README.md')}`)
     return true
   }
   const notes = await releaseNotes()
+  const auth = await ipfsAuth()
+  if (!auth) console.log('  no IPFS login (IPFS_RPC_USER / IPFS_RPC_PASS, or a terminal to ask in) - trying without')
   try {
     const out = await publishRelease({
-      rpc: cfg.rpc, gateway: cfg.gateway, dir: cfg.dir, tag, files, expect,
+      rpc: cfg.rpc, gateway: cfg.gateway, dir: cfg.dir, tag, files, expect, auth,
       describe: { ...DESCRIBE, [built.bundle]: 'the one script index.html loads, bound by its SRI hash' },
       readme: (entries) => releaseReadme({ tag, version, commit, network: hostName, entries, notes }),
       log: (m) => console.log(`  ${m}`),
     })
-    ok(`${out.folder} = ${out.version}`)
-    ok(`${cfg.dir} is now ${out.root}`)
+    ok(`${out.entries.length} files as ${out.folder}/${publishedName(tag, '*')}`)
+    ok(`${out.folder} is now ${out.root}`)
     return true
   } catch (e) {
     console.error(`[fail] IPFS: ${e.message}`)
