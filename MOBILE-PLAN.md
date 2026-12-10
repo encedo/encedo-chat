@@ -118,9 +118,13 @@ template text in `test/android-patch.test.ts`.
    honest price and says why the app runs, in the phone's language. `START_STICKY`.
    Confirmed on a device: a message arrives with the screen off.
 2. **Notifications → foreground service + local notifications** (`lib/notify.ts`;
-   no message text in any mode). FCM rejected as designed — no Google server
+   no message text in any mode). FCM rejected as designed for messages — no Google server
    between two people. `POST_NOTIFICATIONS` is requested in `onCreate`, before
    the app can be backgrounded.
+   The one exception is the ring (`SPEC.md` §7.6, `WAKE-PLAN.md`, 2026-12-10):
+   an opt-in FCM push that says only "Someone is ringing", through
+   `plugins/onchato-ring`, which starts Firebase by hand only when the person
+   turns it on.
 3. **Identity → the software profile ships** (password-sealed, `lib/profile.ts`);
    a HEM is reachable over the network unchanged. The sign-in card deliberately
    lists nothing about HEM identities (the handle+address row was cut as a leak).
