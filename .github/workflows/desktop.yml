@@ -1050,11 +1050,18 @@ jobs:
   # The upload reuses the notarization key: APPLE_API_KEY_P8 (secret) with the
   # APPLE_API_KEY / APPLE_API_ISSUER variables. The team id is read out of
   # APPLE_SIGNING_IDENTITY ("... (<TEAMID>)"), one source for both Apple legs.
+  #
+  # The runner is `xcode-27`, not macos-latest: the macOS 26 image tops out at
+  # Xcode 26.6 (SDK 26.5), and App Store Connect warns (90725) that from April
+  # 2027 an upload must be built with the iOS 27 SDK. The app adopts the scene
+  # life cycle (Info.ios.plist), without which an iOS 27 SDK build does not
+  # launch. Checked on the macMini with Xcode 27.2 for 0.8.20: the unsigned
+  # release archive builds and reads DTSDKName=iphoneos27.2.
   ios-testflight:
     name: iOS to TestFlight
     needs: gate
     if: ${{ !cancelled() && needs.gate.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.tag == '') }}
-    runs-on: macos-latest
+    runs-on: xcode-27
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     permissions:
       contents: read

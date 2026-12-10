@@ -48,7 +48,7 @@ test('the iOS job exists, waits for the release gate and sits behind the release
   assert.match(ios, /^    needs: gate$/m)
   assert.match(ios, /needs\.gate\.result == 'success'/, 'a red gate must not build')
   assert.match(ios, ENV_ON_TAG, 'signing keys outside the reviewer gate, or a manual run refused by its ref policy')
-  assert.match(ios, /^    runs-on: macos-/m)
+  assert.match(ios, /^    runs-on: xcode-27$/m, 'App Store Connect wants the iOS 27 SDK; macos-latest has Xcode 26 only')
 })
 
 test('the project is patched after it is generated and before it is built', () => {
