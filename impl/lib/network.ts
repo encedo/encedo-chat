@@ -43,6 +43,42 @@ export interface NetworkProfile {
   feedback: string
   /** The operator's home page, linked from the sign-in screen. */
   home: string
+  /** The doorbell (SPEC.md 7.6), or absent: then the network has no bell and
+   *  the app does not offer one. */
+  ring?: RingConfig
+}
+
+/**
+ * Where a ring goes and how a phone registers for one. `fcm` is the Firebase
+ * project's PUBLIC client configuration (what `google-services.json` would
+ * carry): the app starts Firebase with it only when the person turns the ring
+ * on, so a phone with the ring off never contacts Google.
+ */
+export interface RingConfig {
+  /** The broker, `POST` here. */
+  url: string
+  /** The broker's X25519 public key, base64, 32 bytes: capabilities are sealed to it. */
+  pub: string
+  fcm: { projectId: string; apiKey: string; senderId: string; androidAppId: string; iosAppId: string }
+}
+
+function ringConfig(v: unknown): RingConfig {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return fail('ring must be an object')
+  const o = v as Record<string, unknown>
+  const pub = o.pub
+  if (typeof pub !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(pub)) return fail('ring.pub must be a base64 X25519 public key')
+  const f = o.fcm as Record<string, unknown> | undefined
+  if (!f || typeof f !== 'object') return fail('ring.fcm is missing')
+  const field = (k: string) => {
+    const x = f[k]
+    if (typeof x !== 'string' || !/^[A-Za-z0-9:._-]{1,200}$/.test(x)) return fail(`ring.fcm.${k} is missing or malformed`)
+    return x
+  }
+  return {
+    url: url(o.url, 'ring.url').href,
+    pub,
+    fcm: { projectId: field('projectId'), apiKey: field('apiKey'), senderId: field('senderId'), androidAppId: field('androidAppId'), iosAppId: field('iosAppId') },
+  }
 }
 
 const MAX_LIST = 8
@@ -120,6 +156,7 @@ export function parseNetworkProfile(raw: unknown): NetworkProfile {
     }),
     feedback: url(o.feedback, 'feedback').href,
     home: url(o.home, 'home').href,
+    ...(o.ring === undefined ? {} : { ring: ringConfig(o.ring) }),
   }
 }
 

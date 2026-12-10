@@ -50,3 +50,20 @@ test('a profile that would point a client at half a network is refused, with the
   ]
   for (const [name, raw, why] of bad) assert.throws(() => parseNetworkProfile(raw), why, name)
 })
+
+const RING = {
+  url: 'https://onchato.com/ring',
+  pub: 'A'.repeat(43) + '=',
+  fcm: { projectId: 'onchato', apiKey: 'AIzaXYZ', senderId: '1234', androidAppId: '1:1234:android:ab', iosAppId: '1:1234:ios:cd' },
+}
+
+test('the ring is optional: absent means no bell; present it is checked whole', () => {
+  assert.equal(parseNetworkProfile({ ...shipped, ring: undefined }).ring, undefined)
+  const p = parseNetworkProfile({ ...shipped, ring: RING })
+  assert.equal(p.ring?.url, 'https://onchato.com/ring')
+  assert.equal(p.ring?.fcm.androidAppId, '1:1234:android:ab')
+  assert.throws(() => parseNetworkProfile({ ...shipped, ring: { ...RING, pub: 'short' } }), /ring.pub/)
+  assert.throws(() => parseNetworkProfile({ ...shipped, ring: { ...RING, url: 'http://onchato.com/ring' } }), /must be https/)
+  assert.throws(() => parseNetworkProfile({ ...shipped, ring: { ...RING, fcm: { ...RING.fcm, apiKey: '' } } }), /ring.fcm.apiKey/)
+  assert.throws(() => parseNetworkProfile({ ...shipped, ring: { url: RING.url, pub: RING.pub } }), /ring.fcm/)
+})

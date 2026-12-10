@@ -47,7 +47,7 @@ const NAMES_CTX = enc.encode('local storage names')
 const INDEX_SALT = 'encedo-chat-store-index-v1'
 
 /** The records every identity has one of. */
-export const FIXED = ['emp', 'book', 'invites', 'waiting', 'ignored', 'outbox', 'prefs', 'seen', 'gleft', 'groups', 'netkey', 'moved'] as const
+export const FIXED = ['emp', 'book', 'invites', 'waiting', 'ignored', 'outbox', 'prefs', 'seen', 'gleft', 'groups', 'netkey', 'ring', 'moved'] as const
 /** Markers of the storage migrations removed in 0.8.2 ('book-signed', 'sealed'): only ever deleted. */
 const OBSOLETE = ['book-signed', 'sealed'] as const
 export type Fixed = typeof FIXED[number]
