@@ -66,6 +66,9 @@ test('the built app is read back for what App Store Connect has refused before',
   assert.match(check, /UIDeviceFamily json -o - "\$PL"\)" = "\[1\]"/)
   assert.match(check, /PrivacyInfo\.xcprivacy/)
   assert.match(check, /codesign --verify --deep --strict/)
+  // The ring (SPEC 7.6): the alert's strings, and push allowed by the signature.
+  assert.match(check, /for l in en pl; do[\s\S]*Localizable\.strings[\s\S]*"ring\.body"/)
+  assert.match(check, /codesign -d --entitlements - --xml "\$APP"[^\n]*aps-environment raw - \| grep -qx production/)
 })
 
 test('a manual run switches signing off after patch.mjs, and only then', () => {
