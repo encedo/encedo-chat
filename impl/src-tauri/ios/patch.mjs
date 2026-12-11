@@ -6,7 +6,7 @@
  * in that project has to be applied AFTER init, and this is the iOS half of
  * `src-tauri/android/patch.mjs`.
  *
- * It does THREE things, and the list of things it does not do matters as much:
+ * It does FOUR things, and the list of things it does not do matters as much:
  *
  *   ICONS. `ios init` writes the template's own AppIcon set and ignores
  *   `src-tauri/icons/ios` entirely, so the app wears **Tauri's logo** on the
@@ -38,6 +38,26 @@
  *   Xcode writes UIDeviceFamily into the bundle's Info.plist from this build
  *   setting, which is why it is not a plist key here.
  *
+ *   THE RING (SPEC 7.6, plugins/onchato-ring/ios). Three pieces the plugin
+ *   cannot bring itself:
+ *   - `aps-environment` in the app's entitlements: without it iOS never hands
+ *     out an APNs token. It goes into project.yml (`entitlements.properties`),
+ *     NOT into the .entitlements file: XcodeGen writes that file from
+ *     project.yml on every `generate` (measured 2026-12-11 - an edited file
+ *     came back as an empty dict and the simulator build carried no
+ *     aps-environment). `production`, because the profile a tag signs with is
+ *     the App Store one.
+ *   - `-Wl,-u,_GULNSDataZlibErrorDomain` in the target's OTHER_LDFLAGS:
+ *     FirebaseCoreInternal calls a category (+[NSData gul_dataByGzippingData:])
+ *     whose object file in libapp.a nothing refers to by symbol, so the linker
+ *     left it out and the first FCM token request crashed (unrecognized
+ *     selector) - measured in the HEM Authenticator on 2026-12-11. `-ObjC`
+ *     would keep it too, but also every plugin's copy of Tauri.o and SwiftRs.o
+ *     (duplicate symbols); asking for one symbol of that object keeps just it.
+ *   - `en.lproj` / `pl.lproj` `Localizable.strings` with `ring.title` and
+ *     `ring.body`: the broker's alert carries only those keys and iOS looks
+ *     them up in the APP's bundle, not the plugin's.
+ *
  *   NOT the Info.plist. Tauri merges `src-tauri/Info.plist` and
  *   `src-tauri/Info.ios.plist` into the bundle itself, at BUILD time (not at
  *   init — an `init` alone leaves a bare plist, which is what makes this look
@@ -59,7 +79,7 @@
  * an Apple toolchain.
  */
 
-import { readdirSync, copyFileSync, statSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, copyFileSync, statSync, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -129,6 +149,50 @@ export function iphoneOnlyInProject(pbxproj) {
   return all.length > 0 && all.every((v) => v === '1')
 }
 
+/**
+ * project.yml with `aps-environment: production` under the app target's
+ * `entitlements.properties` (the template has `entitlements:` with a `path:`
+ * only). Twice changes nothing; properties of the template's own throw rather
+ * than being merged unseen; no `entitlements:` block throws.
+ */
+export function pushEntitlement(yml) {
+  if (/^\s+aps-environment: production$/m.test(yml)) return yml
+  const m = yml.match(/^(\s+)entitlements:\n(\s+)path: (\S+\.entitlements)\n/m)
+  if (!m) throw new Error('ios ring: no `entitlements:` block with a `path:` in project.yml - has the template changed?')
+  const after = yml.slice(m.index + m[0].length)
+  if (after.startsWith(`${m[2]}properties:`)) throw new Error('ios ring: project.yml already has entitlement properties - add aps-environment by hand')
+  return yml.replace(m[0], `${m[0]}${m[2]}properties:\n${m[2]}  aps-environment: production\n`)
+}
+
+/** True when an entitlements plist (as XcodeGen wrote it) grants aps-environment production. */
+export function hasPush(xml) {
+  return /<key>aps-environment<\/key>\s*<string>production<\/string>/.test(xml)
+}
+
+/** The linker flag that keeps Firebase's gzip category (see THE RING above). */
+export const KEEP_GZIP = '-Wl,-u,_GULNSDataZlibErrorDomain'
+
+/**
+ * project.yml with KEEP_GZIP in the app target's OTHER_LDFLAGS, beside the
+ * same anchor iphoneOnly uses. Twice changes nothing; an OTHER_LDFLAGS of the
+ * template's own throws rather than being overwritten unseen.
+ */
+export function keepGzip(yml) {
+  if (yml.includes(KEEP_GZIP)) return yml
+  if (/^\s+OTHER_LDFLAGS:/m.test(yml)) throw new Error('ios ring: project.yml already sets OTHER_LDFLAGS - merge KEEP_GZIP by hand')
+  const m = yml.match(/^(\s+)ENABLE_BITCODE: false$/m)
+  if (!m) throw new Error('ios ring: no `ENABLE_BITCODE: false` in project.yml - has the template changed?')
+  return yml.replace(m[0], `${m[0]}\n${m[1]}OTHER_LDFLAGS: $(inherited) ${KEEP_GZIP}`)
+}
+
+/**
+ * True when an Xcode project (project.pbxproj text) carries the ring: the
+ * linker flag in a build setting and Localizable.strings in the Resources phase.
+ */
+export function ringInProject(pbxproj) {
+  return pbxproj.includes(KEEP_GZIP) && /Localizable\.strings in Resources \*\/ = \{isa = PBXBuildFile;/.test(pbxproj)
+}
+
 // ---- file side -------------------------------------------------------------
 if (process.argv[1] && process.argv[1].endsWith('patch.mjs')) {
   const gen = process.argv[2]
@@ -153,15 +217,22 @@ if (process.argv[1] && process.argv[1].endsWith('patch.mjs')) {
   if (!existsSync(target)) throw new Error(`ios privacy: ${target} is not there - has the template changed?`)
   copyFileSync(manifest, join(target, 'PrivacyInfo.xcprivacy'))
 
+  for (const lang of ['en', 'pl']) {
+    mkdirSync(join(target, `${lang}.lproj`), { recursive: true })
+    copyFileSync(join(here, `${lang}.lproj`, 'Localizable.strings'), join(target, `${lang}.lproj`, 'Localizable.strings'))
+  }
+
   const yml = join(gen, 'project.yml')
-  writeFileSync(yml, iphoneOnly(readFileSync(yml, 'utf8')))
+  writeFileSync(yml, pushEntitlement(keepGzip(iphoneOnly(readFileSync(yml, 'utf8')))))
   if (process.platform === 'darwin') {
     execFileSync('xcodegen', ['generate', '--quiet'], { cwd: gen, stdio: 'inherit' })
     const pbx = readFileSync(join(gen, 'onchato.xcodeproj', 'project.pbxproj'), 'utf8')
     if (!privacyInResources(pbx)) throw new Error('ios privacy: XcodeGen did not put PrivacyInfo.xcprivacy in the Resources phase')
     if (!iphoneOnlyInProject(pbx)) throw new Error('ios family: the regenerated project still builds for a device other than the iPhone')
-    console.log('ios: privacy manifest installed and bundled as a resource; iPhone only')
+    if (!ringInProject(pbx)) throw new Error('ios ring: the regenerated project lacks the Firebase linker flag or the ring strings')
+    if (!hasPush(readFileSync(join(target, 'onchato_iOS.entitlements'), 'utf8'))) throw new Error('ios ring: XcodeGen wrote no aps-environment into onchato_iOS.entitlements')
+    console.log('ios: privacy manifest installed and bundled as a resource; iPhone only; ring entitlement, linker flag and strings')
   } else {
-    console.log('ios: privacy manifest copied, project.yml set to iPhone only; XcodeGen skipped (not macOS) - the project does not carry either yet')
+    console.log('ios: privacy manifest and ring strings copied, project.yml set to iPhone only with the ring linker flag; XcodeGen skipped (not macOS) - the project does not carry them yet')
   }
 }

@@ -1,0 +1,5 @@
+/* The ring (SPEC 7.6). iOS shows this alert itself: the broker sends only these
+   keys (infra/ring/fcm.mjs), so no words of ours travel. Copied into the
+   generated project by src-tauri/ios/patch.mjs. Same words as the Android plugin. */
+"ring.title" = "onchato";
+"ring.body" = "Ktoś dzwoni";

@@ -59,7 +59,10 @@ export interface RingConfig {
   url: string
   /** The broker's X25519 public key, base64, 32 bytes: capabilities are sealed to it. */
   pub: string
-  fcm: { projectId: string; apiKey: string; senderId: string; androidAppId: string; iosAppId: string }
+  /** `apiKey` is the Android app's key; `iosApiKey` the iOS app's (Firebase
+   *  restricts each to its platform). Without `iosApiKey` an iPhone cannot
+   *  turn the ring on: the plugin refuses `enable` and says why. */
+  fcm: { projectId: string; apiKey: string; senderId: string; androidAppId: string; iosAppId: string; iosApiKey?: string }
 }
 
 function ringConfig(v: unknown): RingConfig {
@@ -77,7 +80,10 @@ function ringConfig(v: unknown): RingConfig {
   return {
     url: url(o.url, 'ring.url').href,
     pub,
-    fcm: { projectId: field('projectId'), apiKey: field('apiKey'), senderId: field('senderId'), androidAppId: field('androidAppId'), iosAppId: field('iosAppId') },
+    fcm: {
+      projectId: field('projectId'), apiKey: field('apiKey'), senderId: field('senderId'), androidAppId: field('androidAppId'), iosAppId: field('iosAppId'),
+      ...(f.iosApiKey === undefined ? {} : { iosApiKey: field('iosApiKey') }),
+    },
   }
 }
 

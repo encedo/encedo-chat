@@ -66,4 +66,9 @@ test('the ring is optional: absent means no bell; present it is checked whole', 
   assert.throws(() => parseNetworkProfile({ ...shipped, ring: { ...RING, url: 'http://onchato.com/ring' } }), /must be https/)
   assert.throws(() => parseNetworkProfile({ ...shipped, ring: { ...RING, fcm: { ...RING.fcm, apiKey: '' } } }), /ring.fcm.apiKey/)
   assert.throws(() => parseNetworkProfile({ ...shipped, ring: { url: RING.url, pub: RING.pub } }), /ring.fcm/)
+  // The iOS key is optional (no key: an iPhone cannot turn the ring on), checked when present.
+  assert.equal(p.ring?.fcm.iosApiKey, undefined)
+  assert.equal(parseNetworkProfile({ ...shipped, ring: { ...RING, fcm: { ...RING.fcm, iosApiKey: 'AIzaIOS' } } }).ring?.fcm.iosApiKey, 'AIzaIOS')
+  assert.throws(() => parseNetworkProfile({ ...shipped, ring: { ...RING, fcm: { ...RING.fcm, iosApiKey: '' } } }), /ring.fcm.iosApiKey/)
+  assert.throws(() => parseNetworkProfile({ ...shipped, ring: { ...RING, fcm: { ...RING.fcm, iosApiKey: 'a b' } } }), /ring.fcm.iosApiKey/)
 })

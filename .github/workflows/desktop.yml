@@ -1230,11 +1230,19 @@ jobs:
           test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$PL")" = "false" || { echo "::error::ITSAppUsesNonExemptEncryption is not false"; exit 1; }
           test "$(plutil -extract UIDeviceFamily json -o - "$PL")" = "[1]" || { echo "::error::UIDeviceFamily is not [1] (iPhone only)"; exit 1; }
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::no PrivacyInfo.xcprivacy in the bundle"; exit 1; }
+          # The ring (SPEC 7.6): the alert's text is looked up in the app's bundle.
+          for l in en pl; do
+            plutil -convert json -o - "$APP/$l.lproj/Localizable.strings" 2>/dev/null | grep -q '"ring.body"' \
+              || { echo "::error::no ring.body in $l.lproj/Localizable.strings"; exit 1; }
+          done
           if [ "$SIGNED" = true ]; then
             codesign --verify --deep --strict "$APP"
             codesign -dv "$APP" 2>&1 | grep -E '^(Authority|TeamIdentifier)=' | head -2
+            # Without it iOS never hands out an APNs token and the ring is dead on arrival.
+            codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -extract aps-environment raw - | grep -qx production \
+              || { echo "::error::the signed app has no aps-environment production entitlement (the profile lacks Push?)"; exit 1; }
           fi
-          echo "ok: $VER, iPhone only, export answer false, privacy manifest, signed=$SIGNED"
+          echo "ok: $VER, iPhone only, export answer false, privacy manifest, ring strings, signed=$SIGNED"
 
       - name: Upload to TestFlight
         if: startsWith(github.ref, 'refs/tags/v')

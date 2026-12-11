@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { planIcons, privacyInResources, iphoneOnly, iphoneOnlyInProject } from '../src-tauri/ios/patch.mjs'
+import { planIcons, privacyInResources, iphoneOnly, iphoneOnlyInProject, pushEntitlement, hasPush, keepGzip, KEEP_GZIP, ringInProject } from '../src-tauri/ios/patch.mjs'
 
 /**
  * The 18 names `tauri ios init` writes into AppIcon.appiconset, taken from the
@@ -127,4 +127,56 @@ test('the iOS plist carries the export answer App Store Connect recorded: false'
   assert.ok(keys.includes('NSCameraUsageDescription'), 'the key reader sees the keys that are there')
   assert.equal(after(plist, 'ITSAppUsesNonExemptEncryption'), '<false/>')
   assert.equal(keys.filter((k) => k === 'ITSAppUsesNonExemptEncryption').length, 1)
+})
+
+// ---- the ring (SPEC 7.6) ---------------------------------------------------
+
+// The target's entitlements block as Tauri's template writes it (gen/apple/project.yml, 2026-12-11).
+const ENT_YML = '    info:\n      path: onchato_iOS/Info.plist\n    entitlements:\n      path: onchato_iOS/onchato_iOS.entitlements\n    scheme:\n      environmentVariables:\n'
+
+test('the ring: aps-environment goes into project.yml, where XcodeGen writes the entitlements file from', () => {
+  const out = pushEntitlement(ENT_YML)
+  assert.ok(out.includes('    entitlements:\n      path: onchato_iOS/onchato_iOS.entitlements\n      properties:\n        aps-environment: production\n    scheme:'))
+  assert.equal(pushEntitlement(out), out, 'twice changes nothing')
+  assert.throws(() => pushEntitlement(ENT_YML.replace('    scheme:', '      properties:\n        x: true\n    scheme:')), /already has entitlement properties/)
+  assert.throws(() => pushEntitlement('    info:\n      path: x\n'), /no `entitlements:` block/)
+})
+
+test('the ring: the entitlements XcodeGen wrote are checked for aps-environment production', () => {
+  const written = '<plist version="1.0">\n<dict>\n\t<key>aps-environment</key>\n\t<string>production</string>\n</dict>\n</plist>'
+  assert.equal(hasPush(written), true)
+  assert.equal(hasPush('<plist version="1.0">\n<dict/>\n</plist>'), false)
+  assert.equal(hasPush(written.replace('production', 'development')), false)
+})
+
+test('the ring: the linker flag that keeps Firebase\'s gzip category goes into the target, once', () => {
+  const yml = '    settings:\n      base:\n        ENABLE_BITCODE: false\n        ARCHS: [arm64]\n'
+  const out = keepGzip(yml)
+  assert.ok(out.includes(`        OTHER_LDFLAGS: $(inherited) ${KEEP_GZIP}\n`))
+  assert.equal(keepGzip(out), out)
+  // With the device-family line in place too (the order patch.mjs runs them in).
+  assert.ok(keepGzip(iphoneOnly(yml)).includes('TARGETED_DEVICE_FAMILY: "1"'))
+  assert.throws(() => keepGzip('        OTHER_LDFLAGS: -ObjC\n        ENABLE_BITCODE: false\n'), /already sets OTHER_LDFLAGS/)
+  assert.throws(() => keepGzip('        ARCHS: [arm64]\n'), /no `ENABLE_BITCODE: false`/)
+})
+
+test('the ring: a regenerated project is checked for the flag AND the strings', () => {
+  const flag = `OTHER_LDFLAGS = "$(inherited) ${KEEP_GZIP}";`
+  const strings = 'A1 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = B2 /* Localizable.strings */; };'
+  assert.equal(ringInProject(flag + '\n' + strings), true)
+  assert.equal(ringInProject(flag), false)
+  assert.equal(ringInProject(strings), false)
+  // A file the project merely knows about is not bundled.
+  assert.equal(ringInProject(flag + '\nB2 /* Localizable.strings */ = {isa = PBXVariantGroup;'), false)
+})
+
+test('the ring: the alert strings exist in both languages and name both keys', () => {
+  for (const lang of ['en', 'pl']) {
+    const t = readFileSync(new URL(`../src-tauri/ios/${lang}.lproj/Localizable.strings`, import.meta.url), 'utf8')
+    assert.match(t, /^"ring\.title" = "onchato";$/m)
+    assert.match(t, /^"ring\.body" = "[^"]+";$/m)
+  }
+  // The keys the broker sends are these keys.
+  const fcm = readFileSync(new URL('../../infra/ring/fcm.mjs', import.meta.url), 'utf8')
+  assert.ok(fcm.includes("'title-loc-key': 'ring.title'") && fcm.includes("'loc-key': 'ring.body'"))
 })

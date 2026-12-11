@@ -84,6 +84,15 @@
     Keychain item behind Face ID is read. iOS-only: Touch ID on a Mac needs no
     usage string, and macOS has no Face ID.
   -->
+  <!--
+    The ring (plugins/onchato-ring/ios): the plugin takes the APNs token from
+    the app delegate itself and hands it to Firebase Messaging, because under
+    tao's scene life cycle Firebase's own app-delegate proxy never passes it on
+    (measured in the HEM Authenticator, 2026-12-11). Off, so there is one path
+    and Firebase swizzles nothing.
+  -->
+  <key>FirebaseAppDelegateProxyEnabled</key>
+  <false/>
   <key>NSFaceIDUsageDescription</key>
   <string>onchato uzywa Face ID tylko do otwarcia Twojego profilu zamiast hasla. Aplikacja nie dostaje obrazu twarzy.</string>
   <key>NSCameraUsageDescription</key>

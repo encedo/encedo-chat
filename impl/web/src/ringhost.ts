@@ -4,9 +4,10 @@
  *
  * Only a phone can be rung. Here that means: a packaged app whose host answers
  * `plugin:onchato-ring|status` with `available: true` (Android with Google Play
- * services). Everywhere else - a browser, the desktop, iOS until it has a
- * native side, an Android phone without Play services - `ringHost()` gives
- * null and the page offers no device switch; it can still RING others.
+ * services, or iOS). Everywhere else - a browser, the desktop, an Android
+ * phone without Play services - `ringHost()` gives null and the page offers
+ * no device switch; it can still RING others. On iOS `keys` is accepted and
+ * nothing is kept: the system shows the alert, no code of ours checks a note.
  *
  * The host keeps the device switch itself: `on` survives the page, the profile
  * and a restart, because the push service has to know it with no page at all.
@@ -47,7 +48,7 @@ export function ringHost(): Promise<RingHost | null> {
     try {
       const st = await inv('plugin:onchato-ring|status')
       if (st?.available !== true) return null
-    } catch { return null } // no plugin (desktop) or no native side (iOS)
+    } catch { return null } // no plugin (desktop), or the ring is on and no token came
     const host: RingHost = {
       status: async () => {
         const r = await inv('plugin:onchato-ring|status')
