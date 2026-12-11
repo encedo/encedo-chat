@@ -6,9 +6,14 @@
   generated project by `ios/patch.mjs`, which also makes XcodeGen list it as a
   bundle resource; Tauri has no setting for it.
 
-  No tracking, no tracking domains, no collected data types: nothing leaves the
-  device except end-to-end encrypted traffic the operator cannot read, and the
-  optional feedback form a person fills in themselves.
+  No tracking, no tracking domains. One collected data type, the push token
+  (Device ID), and only once the person turns the ring on (SPEC 7.6,
+  plugins/onchato-ring/ios): Firebase and APNs hold it to deliver a ring, and
+  contacts the person allows hold it sealed to our ring server, which opens it
+  to send the ring and keeps nothing. Not linked to an identity, not used for
+  tracking. Otherwise nothing leaves the device except end-to-end encrypted
+  traffic the operator cannot read, and the optional feedback form a person
+  fills in themselves. App Store Connect's App Privacy answers must say the same.
 
   The one required-reason API, measured in the linked iOS binary (`nm -u`,
   2026-12-09): stat / fstat / fstatat / lstat, from Rust's std::fs. Category
@@ -23,7 +28,20 @@
   <key>NSPrivacyTrackingDomains</key>
   <array/>
   <key>NSPrivacyCollectedDataTypes</key>
-  <array/>
+  <array>
+    <dict>
+      <key>NSPrivacyCollectedDataType</key>
+      <string>NSPrivacyCollectedDataTypeDeviceID</string>
+      <key>NSPrivacyCollectedDataTypeLinked</key>
+      <false/>
+      <key>NSPrivacyCollectedDataTypeTracking</key>
+      <false/>
+      <key>NSPrivacyCollectedDataTypePurposes</key>
+      <array>
+        <string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+      </array>
+    </dict>
+  </array>
   <key>NSPrivacyAccessedAPITypes</key>
   <array>
     <dict>

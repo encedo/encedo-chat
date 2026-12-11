@@ -77,10 +77,16 @@ const PRIVACY = readFileSync(new URL('../src-tauri/ios/PrivacyInfo.xcprivacy', i
 /** The value element right after a <key> in a flat plist. */
 const after = (xml: string, key: string) => xml.match(new RegExp(`<key>${key}</key>\\s*(<[^>]+/>|<(\\w+)>[\\s\\S]*?</\\2>)`))?.[1]
 
-test('the privacy manifest declares no tracking, no collected data, and why it reads file timestamps', () => {
+test('the privacy manifest declares no tracking, only the ring\'s push token, and why it reads file timestamps', () => {
   assert.equal(after(PRIVACY, 'NSPrivacyTracking'), '<false/>')
   assert.equal(after(PRIVACY, 'NSPrivacyTrackingDomains'), '<array/>')
-  assert.equal(after(PRIVACY, 'NSPrivacyCollectedDataTypes'), '<array/>')
+  // The push token of the ring (SPEC 7.6), and nothing else: one entry, not linked, not tracking.
+  const collected = after(PRIVACY, 'NSPrivacyCollectedDataTypes') ?? ''
+  assert.equal(collected.match(/<key>NSPrivacyCollectedDataType<\/key>/g)?.length, 1)
+  assert.equal(after(collected, 'NSPrivacyCollectedDataType'), '<string>NSPrivacyCollectedDataTypeDeviceID</string>')
+  assert.equal(after(collected, 'NSPrivacyCollectedDataTypeLinked'), '<false/>')
+  assert.equal(after(collected, 'NSPrivacyCollectedDataTypeTracking'), '<false/>')
+  assert.match(collected, /<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>\s*<string>NSPrivacyCollectedDataTypePurposeAppFunctionality<\/string>\s*<\/array>/)
   assert.match(PRIVACY, /<string>NSPrivacyAccessedAPICategoryFileTimestamp<\/string>\s*<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>\s*<string>C617\.1<\/string>/)
 })
 
