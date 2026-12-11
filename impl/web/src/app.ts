@@ -45,7 +45,7 @@ import {
   isDesktopShell, notifySupported, notifyPermission, notifyRequest, notifyShow, type Banner,
   updateKind, updateCheck, updateDownload, updateProgress, updateApply,
   closeToTray, setCloseToTray, autostartEnabled, setAutostart, initDesktop, trayAvailable, isMobileShell,
-  appimageStatus, appimageInstall, showWindow, openExternal, takeOidc,
+  appimageStatus, appimageInstall, showWindow, openExternal, shellTakesLink, takeOidc,
   nativeScanAvailable, nativeScan, nativeScanCancel, nativeScanZoom, nativeScanSetZoom,
   diagFileAvailable, diagPath, diagAppend, diagWipe, hostSaveRoute, type ManifestBlob,
 } from './desktop.ts'
@@ -9608,10 +9608,11 @@ if (isDesktopShell()) showWindow()
 // The phones were once left out, when they had no host command to open a URL;
 // they have had one since 0.7.70 (desk_open_url over the opener plugin, for
 // the company sign-in), and the exception left "Open" in a message link's
-// warning doing nothing on Android (2026-11-18).
+// warning doing nothing on Android (2026-11-18). What it leaves alone is
+// `shellTakesLink`'s call - above all a message link's arrow, which asks first.
 if (isDesktopShell()) document.addEventListener('click', (e) => {
   const a = (e.target as HTMLElement | null)?.closest?.('a[target="_blank"]') as HTMLAnchorElement | null
-  if (!a?.href || !/^https?:/i.test(a.href) || a.dataset.invite) return
+  if (!a || !shellTakesLink(a)) return
   e.preventDefault()
   openExternal(a.href)
 }, true)
@@ -9711,8 +9712,16 @@ function renderBody(into: HTMLElement, text: string) {
     a.title = l.warn === 'idn'
       ? tr('Otwórz — uwaga, adres używa znaków spoza ASCII; przeglądarka pójdzie do {host}', { host })
       : tr('Otwórz {host} w nowej karcie', { host })
+    // The shell's click catcher leaves this anchor to the listener below: it
+    // runs first (capture phase) and used to open the page before the warning.
+    a.dataset.ask = '1'
     a.addEventListener('click', async (e) => {
-      if (linkWarnMuted) return // muted for this session: let the browser open it
+      if (linkWarnMuted) {
+        // Muted for this session: a browser opens the anchor natively; a shell
+        // would drop it (no new-window handler), so it goes to the host here.
+        if (isDesktopShell()) { e.preventDefault(); openExternal(l.href) }
+        return
+      }
       e.preventDefault()
       const warn = l.warn === 'idn'
         ? tr('Ten adres używa znaków spoza ASCII i może udawać inny. Przeglądarka otworzy: {host}.', { host }) + ' '

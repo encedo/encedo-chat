@@ -190,6 +190,21 @@ export function openExternal(url: string) {
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+/**
+ * Whether the packaged shell's click catcher (app.ts) takes this anchor to the
+ * system browser: an http(s) `target="_blank"` link, except two that decide
+ * for themselves. An invite to this app (`data-invite`) opens add-contact in
+ * place. The arrow beside a URL in a message (`data-ask`) asks first: the
+ * catcher runs in the CAPTURE phase, before the arrow's own listener, so
+ * taking it opened the page at once and left the warning waiting behind it -
+ * on every packaged shell from 2026-08-31 to 0.8.22 (reported on Android
+ * 2026-12-11). The warning's "Open" is a plain anchor and IS taken.
+ */
+export function shellTakesLink(a: { href: string; dataset: DOMStringMap } | null | undefined): boolean {
+  if (!a?.href || !/^https?:/i.test(a.href)) return false
+  return !a.dataset.invite && !a.dataset.ask
+}
+
 /** A company sign-in that came back as onchato://oidc?... (lib.rs `keep_oidc`), once; null while none has. */
 export const takeOidc = () => invoke<string | null>('desk_take_oidc').catch(() => null)
 
