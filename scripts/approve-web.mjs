@@ -55,6 +55,7 @@ import { createInterface } from 'node:readline/promises'
 import { cidV1Raw } from '../impl/lib/cid.ts'
 import { verifyManifest } from '../impl/lib/manifest.ts'
 import { signFileYubikey, yubikeyPreflight } from './yubikey-sign.mjs'
+import { readSecret } from './lib/signer.mjs'
 import { publishRelease, releaseReadme, localCids, sha384 } from './lib/ipfs-publish.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -178,22 +179,26 @@ async function releaseNotes() {
   try { const r = await fetch(`https://api.github.com/repos/encedo/encedo-chat/releases/tags/${tag}`); if (r.ok) return (await r.json()).body ?? '' } catch {}
   return ''
 }
-/** The management route's login: the environment, else the terminal. Never stored. */
+/**
+ * The management route's login: the environment, else the terminal. Never stored.
+ *
+ * The password goes through `readSecret` (raw mode, nothing echoed, its prompt
+ * visible). It used to be a second readline question with `_writeToOutput`
+ * stubbed out, which Node 24 no longer calls: readline cleared the line it
+ * printed "IPFS password:" on, so the run looked hung after the login - and
+ * whatever was typed WAS echoed (2026-12-11, v0.8.23's approval).
+ */
 async function ipfsAuth() {
   const user = process.env.IPFS_RPC_USER, pass = process.env.IPFS_RPC_PASS
   if (user && pass) return { user, pass }
   if (!process.stdin.isTTY) return null
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true })
-  try {
-    const u = user || (await rl.question('  IPFS login: ')).trim()
-    process.stdout.write('  IPFS password: ')
-    const out = rl.output
-    rl._writeToOutput = () => {} // nothing typed is echoed
-    const p = await rl.question('')
-    rl._writeToOutput = (t) => out.write(t)
-    process.stdout.write('\n')
-    return u && p ? { user: u, pass: p } : null
-  } finally { rl.close() }
+  let u = user
+  if (!u) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout })
+    try { u = (await rl.question('  IPFS login: ')).trim() } finally { rl.close() }
+  }
+  const p = pass || await readSecret('  IPFS password: ')
+  return u && p ? { user: u, pass: p } : null
 }
 
 /** Step 6; returns false when it could not be done (the caller decides what that means). */
