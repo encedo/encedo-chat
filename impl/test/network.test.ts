@@ -57,6 +57,11 @@ const RING = {
   fcm: { projectId: 'onchato', apiKey: 'AIzaXYZ', senderId: '1234', androidAppId: '1:1234:android:ab', iosAppId: '1:1234:ios:cd' },
 }
 
+test('the shipped network can ring an iPhone: its profile carries the iOS Firebase key', () => {
+  // Without it the iOS plugin refuses enable (plugins/onchato-ring/ios).
+  assert.match(parseNetworkProfile(shipped).ring?.fcm.iosApiKey ?? '', /^AIza[A-Za-z0-9_-]{35}$/)
+})
+
 test('the ring is optional: absent means no bell; present it is checked whole', () => {
   assert.equal(parseNetworkProfile({ ...shipped, ring: undefined }).ring, undefined)
   const p = parseNetworkProfile({ ...shipped, ring: RING })
