@@ -285,6 +285,10 @@ server {
             return 204;
         }
         add_header Access-Control-Allow-Origin "*" always;
+        # The service sends its own copy; two headers = "*, *", which a browser
+        # refuses as a CORS failure - the request is served and the app sees
+        # a network error (rings that went out reported "cannot be reached").
+        proxy_hide_header Access-Control-Allow-Origin;
 
         limit_except POST OPTIONS { deny all; }
         limit_req zone=fb_req burst=5 nodelay;      # per realne IP
@@ -309,6 +313,10 @@ server {
             return 204;
         }
         add_header Access-Control-Allow-Origin "*" always;
+        # The service sends its own copy; two headers = "*, *", which a browser
+        # refuses as a CORS failure - the request is served and the app sees
+        # a network error (rings that went out reported "cannot be reached").
+        proxy_hide_header Access-Control-Allow-Origin;
 
         limit_except POST OPTIONS { deny all; }
         limit_req zone=ring_req burst=5 nodelay;
