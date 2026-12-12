@@ -501,7 +501,13 @@
   .mrow.out .b-meta{text-align:right}
   /* The header's direct badge, small, in the meta line: this message went P2P. Nothing for the node, the default. */
   /* A square: the header's badge scaled down to the height of the meta line (13px with its border). */
-  .b-route{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;margin-left:6px;padding:0;border:1px solid var(--good);border-radius:3px;font-size:4.7px;line-height:1;vertical-align:-1px;overflow:hidden}
+  .b-route{display:inline-block;width:7px;height:7px;margin-left:6px;border-radius:50%;background:var(--good);vertical-align:0}
+  /* icons.ts: the relay/direct mark - hollow grey, filled green. */
+  .ico-dot{display:inline-block;width:9px;height:9px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;opacity:.7}
+  .ico-dot.on{background:var(--good);border-color:var(--good);opacity:1}
+  .b-ico{display:inline-flex;align-items:center}
+  .src svg{vertical-align:-1px}
+  .ix-ico .ico-dot{width:12px;height:12px}
   .sysline{text-align:center;font-size:12px;color:var(--muted)}
   /* A count on a tab, for something that arrived while you were elsewhere. */
   .tab-badge{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-left:6px;
@@ -1540,7 +1546,7 @@
       <div class="me">
         <div class="avatar" id="me-avatar" role="button" tabindex="0" title="Udostępnij swój profil" data-i18n-title="Udostępnij swój profil">··</div>
         <div class="info"><div class="name-row"><div class="name" id="me-handle">—</div><!-- Beside the NAME, not in the fingerprint row below it: that row is hidden on a short screen (a phone on its side), and this is the one control there that would vanish with it. --><button class="fp-share name-edit" id="btn-rename-me" title="Zmień nazwę tożsamości" data-i18n-title="Zmień nazwę tożsamości" aria-label="Zmień nazwę tożsamości"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 6.5 17.5 9.5"/></svg></button></div><div class="fp-row"><div class="fp" id="me-fp" title="Dwuklik = kopiuj klucz publiczny" data-i18n-title="Dwuklik = kopiuj klucz publiczny" style="cursor:pointer"></div><button class="fp-share" id="btn-fp-share" title="Udostępnij swój profil" data-i18n-title="Udostępnij swój profil" aria-label="Udostępnij swój profil"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8 15.7 6.6M8.3 13.2l7.4 4.2"/></svg></button></div></div>
-        <button class="icon-btn" id="btn-settings" title="Ustawienia" data-i18n-title="Ustawienia">⚙</button>
+        <button class="icon-btn" id="btn-settings" title="Ustawienia" data-i18n-title="Ustawienia" aria-label="Ustawienia"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <!-- Leaving was reachable only from inside Settings, which is not where
              anyone looks for the way out. Next to the gear, one click, and it
              confirms — because a session's transcript is ephemeral and a reload
@@ -1629,11 +1635,11 @@
                never queued for later. -->
           <button class="icon-btn" id="btn-knock" title="Puknij — zwróć uwagę" data-i18n-title="Puknij — zwróć uwagę" aria-label="Puknij"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg></button>
           <div class="badges">
-            <span class="badge relay" id="transport-badge" title="Treść przez relay (GossipSub) — WebRTC direct gdy się zestawi" data-i18n-title="Treść przez relay (GossipSub) — WebRTC direct gdy się zestawi"><span class="b-ico">⚪</span><span class="b-txt">Relay</span></span>
+            <span class="badge relay" id="transport-badge" title="Treść przez relay (GossipSub) — WebRTC direct gdy się zestawi" data-i18n-title="Treść przez relay (GossipSub) — WebRTC direct gdy się zestawi"><span class="b-ico"><span class="ico-dot" aria-hidden="true"></span></span><span class="b-txt">Relay</span></span>
             <!-- The rotation countdown used to be a third badge here. Header
                  space is the scarcest on a phone, and the value is advisory,
                  so it rides in THIS badge's tooltip now (startRotation). -->
-            <span class="badge e2e" id="e2e-badge" title="Szyfrowane E2E — każda rozmowa uzgadnia EH-2 przy otwarciu" data-i18n-title="Szyfrowane E2E — każda rozmowa uzgadnia EH-2 przy otwarciu"><span class="b-ico">🔒</span><span class="b-txt">E2E</span></span>
+            <span class="badge e2e" id="e2e-badge" title="Szyfrowane E2E — każda rozmowa uzgadnia EH-2 przy otwarciu" data-i18n-title="Szyfrowane E2E — każda rozmowa uzgadnia EH-2 przy otwarciu"><span class="b-ico"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="b-txt">E2E</span></span>
           </div>
         </div>
         <div class="messages" id="messages"></div>
@@ -1668,7 +1674,7 @@
                  ⏻ and ✏ both shipped as tofu or as a green blob before this
                  rule existed. -->
             <button class="clip" id="btn-voice" hidden title="Nagraj głosówkę" data-i18n-title="Nagraj głosówkę" aria-label="Nagraj głosówkę"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg></button>
-            <button class="clip" id="btn-attach" title="Dołącz plik" data-i18n-title="Dołącz plik" aria-label="Dołącz plik">📎</button>
+            <button class="clip" id="btn-attach" title="Dołącz plik" data-i18n-title="Dołącz plik" aria-label="Dołącz plik"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1 12.2 20.3a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
           </div>
           <!-- Icon only, and a real SVG, not a glyph (the /tofu rule). No
                data-i18n: applyDom writes textContent and would replace the SVG
@@ -1730,9 +1736,9 @@
     <div class="label-row"><label data-i18n="Nazwa">Nazwa</label><span class="bytes-left" id="add-name-bytes"></span></div><input id="add-name" type="text" placeholder="np. bob" data-i18n-placeholder="np. bob" autocomplete="off">
     <label data-i18n="Zapis">Zapis</label>
     <div class="store-opts" id="add-store">
-      <label class="store-opt"><input type="radio" name="store" value="hem" checked> <span data-i18n="🔒 W HEM — trwałe, przenośne między urządzeniami">🔒 W HEM — trwałe, przenośne między urządzeniami</span></label>
-      <label class="store-opt"><input type="radio" name="store" value="local"> <span class="store-local" data-i18n="💻 Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM">💻 Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM</span></label>
-      <label class="store-opt"><input type="radio" name="store" value="none"> <span data-i18n="⚡ Jednorazowo — nie zapisuj nigdzie (tylko ten czat)">⚡ Jednorazowo — nie zapisuj nigdzie (tylko ten czat)</span></label>
+      <label class="store-opt"><input type="radio" name="store" value="hem" checked> <span data-i18n="W HEM — trwałe, przenośne między urządzeniami">W HEM — trwałe, przenośne między urządzeniami</span></label>
+      <label class="store-opt"><input type="radio" name="store" value="local"> <span class="store-local" data-i18n="Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM">Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM</span></label>
+      <label class="store-opt"><input type="radio" name="store" value="none"> <span data-i18n="Jednorazowo — nie zapisuj nigdzie (tylko ten czat)">Jednorazowo — nie zapisuj nigdzie (tylko ten czat)</span></label>
     </div>
     <div class="msg" id="add-msg"></div>
     <div class="modal-actions"><button class="btn-send" id="add-save" style="flex:1;border-radius:8px" data-i18n="Zapisz">Zapisz</button><button class="btn-ghost" id="add-cancel" data-i18n="Anuluj">Anuluj</button></div>
@@ -2018,9 +2024,9 @@
          link silently took the most durable option there was. -->
     <label data-i18n="Zapis">Zapis</label>
     <div class="store-opts" id="import-store">
-      <label class="store-opt"><input type="radio" name="istore" value="hem" checked> <span data-i18n="🔒 W HEM — trwałe, przenośne między urządzeniami">🔒 W HEM — trwałe, przenośne między urządzeniami</span></label>
-      <label class="store-opt"><input type="radio" name="istore" value="local"> <span class="store-local" data-i18n="💻 Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM">💻 Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM</span></label>
-      <label class="store-opt"><input type="radio" name="istore" value="none"> <span data-i18n="⚡ Jednorazowo — po przeładowaniu kontakt zniknie">⚡ Jednorazowo — po przeładowaniu kontakt zniknie</span></label>
+      <label class="store-opt"><input type="radio" name="istore" value="hem" checked> <span data-i18n="W HEM — trwałe, przenośne między urządzeniami">W HEM — trwałe, przenośne między urządzeniami</span></label>
+      <label class="store-opt"><input type="radio" name="istore" value="local"> <span class="store-local" data-i18n="Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM">Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM</span></label>
+      <label class="store-opt"><input type="radio" name="istore" value="none"> <span data-i18n="Jednorazowo — po przeładowaniu kontakt zniknie">Jednorazowo — po przeładowaniu kontakt zniknie</span></label>
     </div>
     <!-- Only for an invite that CAN be answered: a plain link has nowhere to put
          this. The note travels inside the sealed knock, and that frame is a fixed
@@ -2238,16 +2244,16 @@
          that was rejected from the invite links. -->
     <div class="d-section" data-i18n="Transport treści">Transport treści</div>
     <div class="store-opts" id="tmode" style="padding:0 16px 12px">
-      <label class="store-opt"><input type="radio" name="tmode" value="auto"> <span data-i18n="🟢 Automatycznie — bezpośrednio, gdy się da">🟢 Automatycznie — bezpośrednio, gdy się da</span></label>
+      <label class="store-opt"><input type="radio" name="tmode" value="auto"> <span data-i18n="Automatycznie — bezpośrednio, gdy się da">Automatycznie — bezpośrednio, gdy się da</span></label>
       <!-- `relay` is the default (app.ts TRANSPORT_KEY), so it is the one checked
            in the markup: paintTransportSetting re-checks from storage on open,
            but the static state must not contradict it for the split second
            before that runs, or on a build where the drawer is opened first. -->
-      <label class="store-opt"><input type="radio" name="tmode" value="relay" checked> <span data-i18n="⚪ Tylko przez węzeł — rozmówca nie pozna Twojego IP">⚪ Tylko przez węzeł — rozmówca nie pozna Twojego IP</span></label>
+      <label class="store-opt"><input type="radio" name="tmode" value="relay" checked> <span data-i18n="Tylko przez węzeł — rozmówca nie pozna Twojego IP">Tylko przez węzeł — rozmówca nie pozna Twojego IP</span></label>
       <!-- The third one is a promise, not a preference, and the label says what
            it costs in the same breath: no groups, and messages that wait when
            there is no channel instead of taking the road this mode refuses. -->
-      <label class="store-opt" id="tmode-direct-row"><input type="radio" name="tmode" value="direct"> <span data-i18n="🔒 Tylko bezpośrednio — węzeł nie zobaczy nawet szyfrogramu">🔒 Tylko bezpośrednio — węzeł nie zobaczy nawet szyfrogramu</span></label>
+      <label class="store-opt" id="tmode-direct-row"><input type="radio" name="tmode" value="direct"> <span data-i18n="Tylko bezpośrednio — węzeł nie zobaczy nawet szyfrogramu">Tylko bezpośrednio — węzeł nie zobaczy nawet szyfrogramu</span></label>
     </div>
     <div class="d-note" data-i18n="Bezpośredni kanał jest szybszy i nie przechodzi przez węzeł, ale rozmówca widzi wtedy Twój adres IP. Wybór dotyczy rozmów otwieranych od teraz — trwającej nie przełączamy, bo to zerwałoby kanał w środku zdania. Odznaka w nagłówku pokazuje stan faktyczny każdej rozmowy. Tryb „tylko bezpośrednio” idzie dalej: węzeł służy wtedy wyłącznie do spotkania i uzgodnienia klucza, a wiadomość bez kanału czeka z możliwością ponowienia, zamiast pójść przez węzeł. Grupy w tym trybie nie działają — broadcast do wielu osób nie ma kanału bezpośredniego.">Bezpośredni kanał jest szybszy i nie przechodzi przez węzeł, ale rozmówca widzi wtedy Twój adres IP. Wybór dotyczy rozmów otwieranych od teraz — trwającej nie przełączamy, bo to zerwałoby kanał w środku zdania. Odznaka w nagłówku pokazuje stan faktyczny każdej rozmowy. Tryb „tylko bezpośrednio” idzie dalej: węzeł służy wtedy wyłącznie do spotkania i uzgodnienia klucza, a wiadomość bez kanału czeka z możliwością ponowienia, zamiast pójść przez węzeł. Grupy w tym trybie nie działają — broadcast do wielu osób nie ma kanału bezpośredniego.</div>
     <!-- Synchronous product, no store-and-forward: "your window is not on screen"

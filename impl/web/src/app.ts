@@ -109,6 +109,7 @@ import type { GroupSkdEnv } from '../../lib/envelope.ts'
 // The published relay list, compiled in — see DEFAULT_NODES below for why.
 import published from '../../../infra/nodes.json'
 import { lastHemAddr, rememberHemAddr } from '../../lib/hemaddr.ts'
+import { icon, type Icon } from './icons.ts'
 
 declare const __EC_NETWORK_PROFILE__: string
 declare const __EC_NETWORK__: string
@@ -494,7 +495,7 @@ function paintRoute(id: string | undefined) {
   const on = !!activeRoom()?.direct?.has(id)
   const had = meta.querySelector('.b-route')
   if (on && !had) {
-    const m = document.createElement('span'); m.className = 'b-route'; m.textContent = '🟢'
+    const m = document.createElement('span'); m.className = 'b-route'
     m.title = tr('Bezpośrednio (WebRTC) — ta wiadomość nie przeszła przez węzeł')
     // At the END of the line, never next to the time: the time is the line's
     // text node, which `stampTime` rewrites and readers parse.
@@ -2537,7 +2538,7 @@ function renderContacts() {
       : dotClass === 'online' ? tr('Dostępny — otwórz rozmowę, żeby zestawić kanał')
         : secured ? tr('Kanał zestawiony, ale rozmówca teraz nie odpowiada — wiadomości poczekają')
           : tr('Offline')
-    const src = c.source === 'hem' ? { i: '🔒', t: tr('W HEM (trwałe, przenośne)') } : { i: '💻', t: tr(inAppShell ? 'Lokalnie (to urządzenie)' : 'Lokalnie (ta przeglądarka)') }
+    const src = c.source === 'hem' ? { i: icon('lock', 12), t: tr('W HEM (trwałe, przenośne)') } : { i: icon('laptop', 13), t: tr(inAppShell ? 'Lokalnie (to urządzenie)' : 'Lokalnie (ta przeglądarka)') }
     const b = document.createElement('button'); b.className = 'contact' + (activePub === c.pub && chatOnScreen() ? ' active' : '') + (unseen ? ' unread' : '')
     // The unread pill is the whole point of the background model: a message that
     // arrived while you were elsewhere lights here instead of yanking the view.
@@ -2816,8 +2817,8 @@ function paintStoreOptions(groupId: string) {
   if (hemRow) hemRow.hidden = !hasHem
   const local = group.querySelector('.store-local') as HTMLElement | null
   if (local) local.textContent = hasHem
-    ? tr('💻 Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM')
-    : tr('💻 Zapisz w tym profilu — zostaje na tym urządzeniu')
+    ? tr('Tylko lokalnie — ta przeglądarka, nic nie trafia do HEM')
+    : tr('Zapisz w tym profilu — zostaje na tym urządzeniu')
   // Something has to be selected, and the default moves with the identity.
   const pick = group.querySelector(`input[value="${hasHem ? 'hem' : 'local'}"]`) as HTMLInputElement | null
   if (pick) pick.checked = true
@@ -3051,9 +3052,9 @@ $('add-save').addEventListener('click', async () => {
 function paintTransportSetting() {
   const mode = transportMode()
   const chip = $('chip-profile')
-  chip.textContent = mode === 'relay' ? tr('⚪ Tylko węzeł')
-    : mode === 'direct' ? tr('🔒 Tylko bezpośrednio')
-    : tr('🟢 Automatycznie')
+  chip.textContent = mode === 'relay' ? tr('Tylko węzeł')
+    : mode === 'direct' ? tr('Tylko bezpośrednio')
+    : tr('Automatycznie')
   const pick = document.querySelector(`#tmode input[value="${mode}"]`) as HTMLInputElement | null
   if (pick) pick.checked = true
   // WebKitGTK (the packaged desktop) has no RTCPeerConnection at all, so this
@@ -4885,7 +4886,7 @@ function openXferMenu(anchor: HTMLElement) {
   // Both rows name their own ceiling. They differ by a factor of four, and the
   // menu is the one moment where the choice is being made - a limit learned
   // afterwards, from a refusal, is a limit learned too late.
-  row(tr('Transfer bezpośredni'), tr('prosto do drugiej przeglądarki — do {mb} MB, nic nie trafia na serwer', { mb: Math.floor(MAX_DIRECT / 1024 / 1024) }), tr('🟢 Direct'), () => pickFile('direct'))
+  row(tr('Transfer bezpośredni'), tr('prosto do drugiej przeglądarki — do {mb} MB, nic nie trafia na serwer', { mb: Math.floor(MAX_DIRECT / 1024 / 1024) }), tr('Direct'), () => pickFile('direct'))
   // Anchored to the button and flipped above it, like the emoji popover: the
   // composer sits at the bottom edge, so below is never where this fits.
   const r = anchor.getBoundingClientRect()
@@ -5219,8 +5220,8 @@ function clearComposer() {
   // Their markup carries the icon/text split from the start (so the phone rule
   // has something to collapse before anything is painted), and this makes the
   // wording translated from the first frame rather than after the first room.
-  setBadge($('transport-badge'), 'badge relay', tr('⚪ Relay'), tr('Treść przez relay (GossipSub)'))
-  setBadge($('e2e-badge'), 'badge e2e', tr('🔒 E2E'), tr('Szyfrowane E2E — każda rozmowa uzgadnia EH-2 przy otwarciu'))
+  setBadge($('transport-badge'), 'badge relay', 'dot', tr('Relay'), tr('Treść przez relay (GossipSub)'))
+  setBadge($('e2e-badge'), 'badge e2e', 'lock', tr('E2E'), tr('Szyfrowane E2E — każda rozmowa uzgadnia EH-2 przy otwarciu'))
 }
 $('btn-wipeout').addEventListener('click', async () => {
   // The loudest window in the app, and it was the one that stayed Polish
@@ -6954,9 +6955,9 @@ function bestSecurity(room: Room): 'handshaking' | 'established' | 'failed' {
 function paintSecurity(room: Room) {
   const best = bestSecurity(room)
   const b = $('e2e-badge')
-  if (best === 'established') setBadge(b, 'badge direct', tr('🔐 Secure'), tr('Handshake EH-2 uzgodniony — forward secrecy per wiadomość, hybryda PQ (ML-KEM-768)'))
-  else if (best === 'handshaking') setBadge(b, 'badge e2e', tr('🤝 Securing…'), tr('Trwa uzgadnianie klucza sesji (msg1→msg2→msg3)'))
-  else setBadge(b, 'badge fail', tr('⚠️ Not secure'), tr('Handshake nie doszedł do skutku — ponowi się przy następnym Announce'))
+  if (best === 'established') setBadge(b, 'badge direct', 'lock', tr('Secure'), tr('Handshake EH-2 uzgodniony — forward secrecy per wiadomość, hybryda PQ (ML-KEM-768)'))
+  else if (best === 'handshaking') setBadge(b, 'badge e2e', 'sync', tr('Securing…'), tr('Trwa uzgadnianie klucza sesji (msg1→msg2→msg3)'))
+  else setBadge(b, 'badge fail', 'warn', tr('Not secure'), tr('Handshake nie doszedł do skutku — ponowi się przy następnym Announce'))
 }
 
 /**
@@ -6969,12 +6970,9 @@ function paintSecurity(room: Room) {
  * does not work: `.badge` is inline-flex, and that pseudo-element only applies
  * to block containers.)
  */
-function setBadge(el: HTMLElement, cls: string, label: string, title: string) {
-  const sp = label.indexOf(' ')
-  const icon = sp > 0 ? label.slice(0, sp) : label
-  const text = sp > 0 ? label.slice(sp + 1) : ''
+function setBadge(el: HTMLElement, cls: string, ico: Icon, text: string, title: string) {
   el.className = cls
-  el.innerHTML = `<span class="b-ico">${escapeHtml(icon)}</span>${text ? `<span class="b-txt">${escapeHtml(text)}</span>` : ''}`
+  el.innerHTML = `<span class="b-ico">${icon(ico, 13)}</span>${text ? `<span class="b-txt">${escapeHtml(text)}</span>` : ''}`
   // Two writers share the tooltip: the state (here) and the rotation
   // countdown (startRotation's tick), which lost its own badge to header
   // space. Each writes its dataset half and composes, so neither erases
@@ -7013,8 +7011,8 @@ function noteTransport(room: Room, state: string) {
 }
 function paintTransport(room: Room) {
   const b = $('transport-badge')
-  if (room.directProven) setBadge(b, 'badge direct', tr('🟢 Direct'), tr('Treść bezpośrednio P2P — relay ślepy na treść/rozmiary/timing'))
-  else setBadge(b, 'badge relay', tr('⚪ Relay'), tr('Treść przez relay (GossipSub)'))
+  if (room.directProven) setBadge(b, 'badge direct', 'dot-on', tr('Direct'), tr('Treść bezpośrednio P2P — relay ślepy na treść/rozmiary/timing'))
+  else setBadge(b, 'badge relay', 'dot', tr('Relay'), tr('Treść przez relay (GossipSub)'))
 }
 
 /** When this pair's room changes next, on the reader's clock: "21:34:12", or
@@ -7046,8 +7044,8 @@ function nodeLabel(addr: string): string {
     ?? (addr.match(/dns4\/([^/]+)/) ?? addr.match(/ip6\/([^/]+)/) ?? [, addr.slice(0, 28)])[1] as string
 }
 
-function routeHtml(ico: string, title: string, note: string): string {
-  return `<div class="ix-route"><div class="ix-ico">${escapeHtml(ico)}</div><div><b>${escapeHtml(title)}</b><span>${escapeHtml(note)}</span></div></div>`
+function routeHtml(ico: Icon, title: string, note: string): string {
+  return `<div class="ix-route"><div class="ix-ico">${icon(ico, 18)}</div><div><b>${escapeHtml(title)}</b><span>${escapeHtml(note)}</span></div></div>`
 }
 
 function openConnInfo() {
@@ -7057,10 +7055,10 @@ function openConnInfo() {
   const relay = client?.netStatus().relay
   const node = relay ? nodeLabel(relay) : ''
   const route = linkState !== 'online'
-    ? routeHtml('⚠️', tr('Brak połączenia z węzłem'), tr('Wiadomości poczekają i wyjdą, gdy połączenie wróci'))
+    ? routeHtml('warn', tr('Brak połączenia z węzłem'), tr('Wiadomości poczekają i wyjdą, gdy połączenie wróci'))
     : room?.directProven
-      ? routeHtml('🟢', tr('Bezpośrednio (WebRTC)'), tr('Węzeł nie widzi Waszych wiadomości — tylko obecność'))
-      : routeHtml('⚪', tr('Przez węzeł {node}', { node }), gu ? tr('Grupa idzie przez relay (GossipSub) — nie WebRTC')
+      ? routeHtml('dot-on', tr('Bezpośrednio (WebRTC)'), tr('Węzeł nie widzi Waszych wiadomości — tylko obecność'))
+      : routeHtml('dot', tr('Przez węzeł {node}', { node }), gu ? tr('Grupa idzie przez relay (GossipSub) — nie WebRTC')
         : tr('Treść zaszyfrowana — węzeł widzi tylko rozmiar i czas'))
   if (gu) {
     showInfo('conn', `<h2>${escapeHtml(tr('Połączenie grupy'))}</h2>${route}`)
@@ -7097,7 +7095,7 @@ function openSecInfo() {
   // the title, and the number is the thing to act on. No explanatory prose.
   const gu = activeGid ? groupsUI.get(activeGid) : null
   if (gu) {
-    showInfo('sec', `<h2>${escapeHtml(tr('🔐 Grupa zabezpieczona'))}</h2>`
+    showInfo('sec', `<h2>${escapeHtml(tr('Grupa zabezpieczona'))}</h2>`
       + `<dl class="ix-kv"><dt>${escapeHtml(tr('Szyfrowanie'))}</dt><dd>Sender Keys + HMAC</dd>`
       + `<dt>${escapeHtml(tr('Uczestnicy'))}</dt><dd>${escapeHtml(tr('{n} członków', { n: gu.members.length }))}</dd></dl>`)
     return
@@ -7106,8 +7104,8 @@ function openSecInfo() {
   if (!room) return
   const c = room.contact
   const best = bestSecurity(room)
-  const title = best === 'established' ? tr('🔐 Rozmowa zabezpieczona')
-    : best === 'handshaking' ? tr('🤝 Zabezpieczam rozmowę…') : tr('⚠️ Rozmowa niezabezpieczona')
+  const title = best === 'established' ? tr('Rozmowa zabezpieczona')
+    : best === 'handshaking' ? tr('Zabezpieczam rozmowę…') : tr('Rozmowa niezabezpieczona')
   const src = c.source === 'hem' ? tr('W HEM (trwałe, przenośne)') : tr(inAppShell ? 'Lokalnie (to urządzenie)' : 'Lokalnie (ta przeglądarka)')
   const rot = room.conv ? rotationAt(room.conv) : ''
   showInfo('sec', `<h2>${escapeHtml(title)}</h2>`
@@ -7223,7 +7221,7 @@ function repaintPinHeader() {
   const el = $('messages').querySelector('.sysline.pinhdr') as HTMLElement | null
   if (!el) return
   const n = roomPins(pinRoomId()).length
-  if (!n) el.remove(); else el.textContent = tr('📌 Przypięte ({n})', { n })
+  if (!n) el.remove(); else el.textContent = tr('Przypięte ({n})', { n })
 }
 
 async function togglePin(row: HTMLElement, id: string, btn: HTMLButtonElement) {
@@ -9775,7 +9773,7 @@ function applyEv(ev: Ev) {
     const n = roomPins(pinRoomId()).length
     if (n) {
       const s = document.createElement('div'); s.className = 'sysline pinhdr'
-      s.textContent = tr('📌 Przypięte ({n})', { n })
+      s.textContent = tr('Przypięte ({n})', { n })
       $('messages').appendChild(s)
     }
   }
@@ -10610,7 +10608,7 @@ function renderGroups() {
       + (gu.unseen ? `<span class="c-unread">${gu.unseen > 99 ? '99+' : gu.unseen}</span>` : '')
     const admin = iAmAdmin(gu)
     b.innerHTML = `<div class="avatar">👥</div><div class="c-info"><div class="c-name">${escapeHtml(groupDisplay(gu))}</div>`
-      + `<div class="c-sub"><span class="avatar-cluster sm">${avatarClusterHTML(gu.members, 4)}</span> ${gu.members.length} · 🔐</div></div>` + pill
+      + `<div class="c-sub"><span class="avatar-cluster sm">${avatarClusterHTML(gu.members, 4)}</span> ${gu.members.length} · ${icon('lock', 12)}</div></div>` + pill
       // Admin-only affordances, on the list itself: no need to open a group to
       // manage it. The members button opens the SAME popover the chat header
       // uses — one implementation, so the two cannot drift.
@@ -10951,9 +10949,9 @@ async function activateGroup(gid: string) {
   const status = $('peer-status'); status.classList.add('opens')
   status.onclick = (e: any) => { e.stopPropagation(); openMembersPopFor(gu, status, e as MouseEvent) }
   $('members-pop').hidden = true
-  setBadge($('e2e-badge'), 'badge direct', tr('🔐 Secure'), tr('Grupa — Sender Keys + per-recipient HMAC (deniable, §8)'))
+  setBadge($('e2e-badge'), 'badge direct', 'lock', tr('Secure'), tr('Grupa — Sender Keys + per-recipient HMAC (deniable, §8)'))
   $('e2e-badge').title = tr('Grupa — Sender Keys + per-recipient HMAC (deniable, §8)')
-  setBadge($('transport-badge'), 'badge relay', tr('⚪ Relay'), tr('Grupa idzie przez relay (GossipSub) — nie WebRTC'))
+  setBadge($('transport-badge'), 'badge relay', 'dot', tr('Relay'), tr('Grupa idzie przez relay (GossipSub) — nie WebRTC'))
   $('transport-badge').title = tr('Grupa idzie przez relay (GossipSub) — nie WebRTC')
   $('sess-peerid').textContent = gid.slice(0, 12) + '…'
   await loadPins(gid, gu.log) // as in activateRoom: before the replay, so they land first

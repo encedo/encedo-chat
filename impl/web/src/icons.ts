@@ -1,0 +1,29 @@
+/**
+ * The UI's icons, one style: SVG in currentColor, a 2 px round stroke - the
+ * style of the sign-out, bell, pencil and send icons in index.html.
+ *
+ * Never a glyph. An emoji is drawn by the platform's colour font, so next to
+ * these outlines it showed as a glossy 3D picture (iOS, most of all), and the
+ * older plain glyphs shipped as tofu or a green blob (index.html says so at the
+ * composer). Content - the reaction set, what people write - keeps its emoji.
+ * `test/icons.test.ts` fails on an emoji back in a button, badge or list marker.
+ */
+
+const svg = (size: number, body: string): string =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
+
+const BODY = {
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  laptop: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  warn: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5h.01"/>',
+  // A key being agreed: an arc that is not yet closed.
+  sync: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
+} as const
+
+export type Icon = keyof typeof BODY | 'dot' | 'dot-on'
+
+/** An icon as markup. `dot` / `dot-on` are a CSS circle (`.ico-dot`), not a path. */
+export function icon(name: Icon, size = 14): string {
+  if (name === 'dot' || name === 'dot-on') return `<span class="ico-dot${name === 'dot-on' ? ' on' : ''}" aria-hidden="true"></span>`
+  return svg(size, BODY[name])
+}
