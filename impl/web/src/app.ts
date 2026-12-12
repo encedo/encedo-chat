@@ -20,7 +20,7 @@ import { hemIdentityFrom, hemRenameIdentity, browserSoftwareIdentity, startSessi
 import { seal, unseal, reseal, isSealedProfile, BadPassword } from '../../lib/profile.ts'
 import { sealSlot, openSlot, readSlot, passwordDue, withPasswordAt, slotAllowed, unlockSlotKey, SlotRefused, type UnlockSlot } from '../../lib/unlockslot.ts'
 import { prfDeclaredMissing, PasskeyCancelled, PasskeyNoPrf, PasskeySynced, UnlockKeyGone, unlockKind, resolveUnlockKind, slotUsableHere, enrollUnlock, unlockWith, forgetUnlock, biometry } from './passkey.ts'
-import { exportProfile, openBundle, applyBundle, conflictsWith, identityHere, keysOfProfile, localKV, FILE_EXT, type KV } from '../../lib/migrate.ts'
+import { exportProfile, openBundle, applyBundle, conflictsWith, identityHere, keysOfProfile, localKV, FILE_EXT, fileAccept, type KV } from '../../lib/migrate.ts'
 import { decodeInvite, inviteLink, inviteFromPaste, setInviteNetwork, inviteNetwork, type Invite } from '../../lib/invite.ts'
 import { pickFirst, orderFrom, nodeKey } from '../../lib/nodepick.ts'
 import jsQR from './vendor/jsqr.cjs'
@@ -7644,6 +7644,7 @@ function openMigrate(mode: 'export' | 'import') {
   clr('mig-msg')
   ;($('mig-pass') as HTMLInputElement).value = ''
   ;($('mig-file') as HTMLInputElement).value = ''
+  ;($('mig-file') as HTMLInputElement).accept = fileAccept(isMobileShell() || touchFirst())
   $('mig-file-wrap').hidden = mode === 'export'
   $('mig-title').textContent = tr(mode === 'export' ? 'Przenieś profil' : 'Wczytaj przeniesiony profil')
   $('mig-note').textContent = tr(mode === 'export' ? MIG_NOTE_EXPORT : MIG_NOTE_IMPORT)

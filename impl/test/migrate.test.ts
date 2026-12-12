@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   collectProfile, exportProfile, openBundle, applyBundle, conflictsWith, keysOfProfile, identityHere,
-  isMigrationFile, type KV,
+  isMigrationFile, fileAccept, type KV,
 } from '../lib/migrate.ts'
+import { readFileSync } from 'node:fs'
 import { BadPassword } from '../lib/profile.ts'
 
 const KID = 'a1b2c3d4'
@@ -252,4 +253,16 @@ test('a record of this device (the network key, lib/netkey.ts) stays behind, tho
   assert.ok(keys[PREFIX + 'aa'], 'the identity prefix stopped working')
   assert.equal(keys[PREFIX + 'netkey-name'], undefined, 'the device key went into the export')
   assert.ok(keysOfProfile(s, 'Lab1', FULL_KID, PREFIX).includes(PREFIX + 'netkey-name'), 'a deleted profile must take the device key with it')
+})
+
+test('a phone gets an unfiltered file picker, a desktop the profile filter', () => {
+  // Android maps an extension to a MIME type and drops one it does not know:
+  // any filter naming `.ocmig` leaves the exported file greyed out there.
+  assert.equal(fileAccept(true), '')
+  assert.equal(fileAccept(false), '.ocmig,application/json')
+  // The markup's default is the desktop one, and the import window sets it.
+  const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8')
+  assert.match(html, /id="mig-file" type="file" accept="\.ocmig,application\/json"/)
+  const app = readFileSync(new URL('../web/src/app.ts', import.meta.url), 'utf8')
+  assert.match(app, /\.accept = fileAccept\(isMobileShell\(\) \|\| touchFirst\(\)\)/)
 })

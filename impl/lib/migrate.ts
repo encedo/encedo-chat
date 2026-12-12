@@ -81,6 +81,18 @@ export const BROWSER_KEYS = [
 export const FILE_MARK = 'onchato-migration'
 export const FILE_EXT = 'ocmig'
 
+/**
+ * What the import's file picker offers. A desktop dialog filters by extension
+ * and `.ocmig` narrows it to profiles. A phone filters by MIME type: Android's
+ * picker maps an extension through its own table, drops one it does not know
+ * (`.ocmig`), and a file it saved with that extension is
+ * application/octet-stream - so the one file you want was greyed out and could
+ * not be picked. On a phone, then, no filter at all; the import reads the
+ * content and refuses anything that is not a profile.
+ */
+export const fileAccept = (phone: boolean): string =>
+  phone ? '' : `.${FILE_EXT},application/json`
+
 /** What is inside the seal. */
 export interface Bundle {
   v: 1
