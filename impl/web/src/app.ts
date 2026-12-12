@@ -1988,7 +1988,7 @@ function taintedBook(): ContactBook {
 
 /** Tell the user, once, in a way that cannot be mistaken for a network hiccup. */
 function warnTampered() {
-  toast(tr('⚠️ Książka kontaktów została zmieniona poza aplikacją — nie została wczytana'))
+  toast(tr('Książka kontaktów została zmieniona poza aplikacją — nie została wczytana'))
   ecLog('contact book FAILED its check — refusing to load or overwrite it')
 }
 
@@ -2213,7 +2213,7 @@ async function enterApp(id: Identity, book: ContactManager, sourceLabel: string,
   const soft = !!localStorage.getItem('ec-soft-id-' + (session?.handle ?? ''))
   for (const id of ['mig-section', 'mig-hint', 'btn-export']) { const el = $(id); if (el) el.hidden = !soft }
   const fp = await fingerprint(id.pub)
-  $('me-fp').textContent = tr('🔑 ') + fp
+  $('me-fp').textContent = fp
   $('me-fp').title = kid ? `KID ${kid} · dwuklik = kopiuj klucz publiczny` : 'Dwuklik = kopiuj klucz publiczny'
   $('sess-id').textContent = sourceLabel + ' · ' + fp
   $('sess-kid').textContent = kid ?? tr(inAppShell ? '— (klucz na tym urządzeniu)' : '— (klucz w przeglądarce)')
@@ -2575,7 +2575,7 @@ function renderContacts() {
       // sentence that says why the dot will never light.
       + `<div class="c-sub" title="${escapeHtml(c.kid ? `KID ${c.kid}` : c.pub)}">`
       + `${state === 'cold' && !wait ? escapeHtml(tr('nigdy się nie odezwał')) + ' · ' : ''}`
-      + `🔑 ${escapeHtml(fpCache.get(c.pub) ?? '…')}${c.kid ? ' · KID ' + escapeHtml(shortKid(c.kid)) : ''}</div></div>`
+      + `<span class="fp-key">${icon('key', 11)}</span> ${escapeHtml(fpCache.get(c.pub) ?? '…')}${c.kid ? ' · KID ' + escapeHtml(shortKid(c.kid)) : ''}</div></div>`
       + mark + pill + `<button class="c-edit" title="${tr('Zmień nazwę')}">✎</button><span class="c-x" title="${tr('Usuń')}">×</span>`
     b.addEventListener('click', async (e: any) => {
       // CZEKAM (we knocked on their invite): pressing it knocks again NOW rather
@@ -3598,7 +3598,7 @@ $('btn-knock').addEventListener('click', () => {
   paintKnockButton()
   setTimeout(paintKnockButton, KNOCK_COOLDOWN_MS + 100)
   // "Into the room", not "delivered": nothing acknowledges a knock.
-  record(room, { t: 'sys', text: tr('👋 Puknięcie wysłane do pokoju — jeśli rozmówca tu jest, usłyszy je teraz') })
+  record(room, { t: 'sys', text: tr('Puknięcie wysłane do pokoju — jeśli rozmówca tu jest, usłyszy je teraz') })
 })
 
 /** Somebody knocked at us. */
@@ -3611,9 +3611,9 @@ function knockReceived(room: Room) {
     return
   }
   knockHeard.set(room.contact.pub, nowMs())
-  record(room, { t: 'sys', text: tr('👋 {name} puka — jest teraz przy klawiaturze', { name: room.contact.name }) })
+  record(room, { t: 'sys', text: tr('{name} puka — jest teraz przy klawiaturze', { name: room.contact.name }) })
   knockSound()
-  flashTitle(tr('👋 {name} puka', { name: room.contact.name }))
+  flashTitle(tr('{name} puka', { name: room.contact.name }))
   const plan = planNotification({
     mode: notifyMode,
     granted: notifySupported() && notifyPermission() === 'granted',
@@ -3703,7 +3703,7 @@ async function claimRings() {
       if (!rooms.has(contact.pub)) await openRoomFor(contact, false)
       const room = rooms.get(contact.pub)
       if (!room) continue // not now: the note stays for the next try
-      record(room, { t: 'sys', text: tr('🔔 {name} dzwonił(a) o {time}', { name: contact.name, time: localHHMM(r.at) }) })
+      record(room, { t: 'sys', text: tr('{name} dzwonił(a) o {time}', { name: contact.name, time: localHHMM(r.at) }) })
       done.push(r.id)
     }
     if (done.length) { ecLog(`ring: ${done.length} ring(s) recognised and written to their conversations`); await ringHostRef.forget(done) }
@@ -3728,7 +3728,7 @@ async function ringContact(room: Room) {
   const out = ringOutcome(status)
   ecLog(`ring: broker ${status || 'unreachable' + (err ? ' (' + err + ')' : '')} -> ${out} in ${Date.now() - t0r} ms`)
   if (out === 'sent') {
-    record(room, { t: 'sys', text: tr('🔔 Zadzwoniono — telefon rozmówcy pokaże „Ktoś dzwoni”. Rozmowa zacznie się, gdy otworzy aplikację.') })
+    record(room, { t: 'sys', text: tr('Zadzwoniono — telefon rozmówcy pokaże „Ktoś dzwoni”. Rozmowa zacznie się, gdy otworzy aplikację.') })
     return
   }
   if (out === 'expired' || out === 'gone') {
@@ -3751,7 +3751,7 @@ function ringGrantReceived(room: Room, g: { cap: string; rk: string; exp: number
   const had = !!ringBook.held[room.contact.pub]
   ringBook.held[room.contact.pub] = held
   persistRing()
-  if (!had) record(room, { t: 'sys', text: tr('🔔 {name} pozwala do siebie dzwonić — dzwonek działa także poza pokojem', { name: room.contact.name }) })
+  if (!had) record(room, { t: 'sys', text: tr('{name} pozwala do siebie dzwonić — dzwonek działa także poza pokojem', { name: room.contact.name }) })
   if (room === activeRoom()) paintKnockButton()
 }
 function ringRevokeReceived(room: Room) {
@@ -4259,7 +4259,7 @@ function renderProfiles() {
     const nm = document.createElement('span'); nm.className = 'p-name'; nm.textContent = n; nm.title = n
     const tag = document.createElement('span'); tag.className = 'p-tag'
     if (n === activeSoftProfile) tag.textContent = tr('aktywny')
-    const del = document.createElement('button'); del.className = 'p-del'; del.textContent = '🗑'
+    const del = document.createElement('button'); del.className = 'p-del'; del.innerHTML = icon('trash', 14)
     del.title = tr('Usuń profil'); del.setAttribute('aria-label', tr('Usuń profil'))
     del.addEventListener('click', () => void removeProfile(n))
     row.append(nm, tag, del)
@@ -6577,11 +6577,11 @@ function setDelivery(id: string, state: 'ok' | 'lost' | 'late', ms?: number) {
     // It said undelivered, and it was wrong: the confirmation came in after we had given
     // up. Say so plainly rather than quietly flipping it to a clean [ok] — the
     // long gap is exactly the thing worth noticing.
-    el.textContent = ` · ⏱ ${tr('dostarczone z opóźnieniem')}${ms !== undefined ? ` (${Math.round(ms / 1000)}s)` : ''}`
+    el.textContent = ` · ${tr('dostarczone z opóźnieniem')}${ms !== undefined ? ` (${Math.round(ms / 1000)}s)` : ''}`
     el.title = tr('Potwierdzenie przyszło już po tym, jak przestaliśmy ponawiać — wiadomość jednak dotarła')
     el.classList.add('late')
   } else {
-    el.textContent = tr(' · ⚠ niedostarczone')
+    el.replaceChildren(' · ', warnMark(), ' ' + tr('niedostarczone'))
     el.title = tr('Brak potwierdzenia mimo ponowień — rozmówca prawdopodobnie tego nie dostał')
     // The transport gave up; give the decision back to the user instead of
     // leaving a dead undelivered mark that can only be fixed by retyping the message.
@@ -6723,7 +6723,7 @@ function appendMsg(ev: MsgEv) {
   if (outOfOrder) {
     // Same as a late confirmation on our own side: one mark, one meaning —
     // "this one did not travel normally".
-    const late = document.createElement('span'); late.className = 'late-mark'; late.textContent = tr(' ⏱ spóźniona')
+    const late = document.createElement('span'); late.className = 'late-mark'; late.textContent = ' ' + tr('spóźniona')
     late.title = tr('Dotarła po nowszych wiadomościach — wstawiona w miejscu, w którym została napisana')
     m.appendChild(late)
   }
@@ -6970,6 +6970,12 @@ function paintSecurity(room: Room) {
  * does not work: `.badge` is inline-flex, and that pseudo-element only applies
  * to block containers.)
  */
+/** The warning triangle inside a delivery line ("undelivered", "correction lost"). */
+function warnMark(): HTMLElement {
+  const w = document.createElement('span'); w.className = 'warn-ico'; w.innerHTML = icon('warn', 11)
+  return w
+}
+
 function setBadge(el: HTMLElement, cls: string, ico: Icon, text: string, title: string) {
   el.className = cls
   el.innerHTML = `<span class="b-ico">${icon(ico, 13)}</span>${text ? `<span class="b-txt">${escapeHtml(text)}</span>` : ''}`
@@ -7313,7 +7319,7 @@ function attachReactionBar(row: HTMLElement, id: string, canPin = false) {
   // on a message restored from a pin — a reply carries its own quote, so the
   // other side does not have to be holding the message it answers.
   const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'b-reply'
-  rb.textContent = '↩'; rb.title = tr('Odpowiedz'); rb.setAttribute('aria-label', tr('Odpowiedz'))
+  rb.innerHTML = icon('reply', 14); rb.title = tr('Odpowiedz'); rb.setAttribute('aria-label', tr('Odpowiedz'))
   rb.addEventListener('click', () => startReply(row))
   bar.appendChild(rb)
   // Correcting is 1:1 only (`lib/edits.ts`): a group broadcast carries no
@@ -7338,7 +7344,7 @@ function attachReactionBar(row: HTMLElement, id: string, canPin = false) {
   if (row.dataset.frompin) { row.appendChild(bar); return }
   // One opener instead of a row of emoji: the picker holds the whole set.
   const more = document.createElement('button'); more.type = 'button'; more.className = 'b-more'
-  more.textContent = '☺'; more.title = tr('Reakcja'); more.setAttribute('aria-label', tr('Reakcja'))
+  more.innerHTML = icon('smile', 15); more.title = tr('Reakcja'); more.setAttribute('aria-label', tr('Reakcja'))
   more.addEventListener('click', () => {
     openEmojiPop(more, (e) => {
       row.classList.remove('tapped')
@@ -7515,7 +7521,7 @@ function rowQuoteText(row: HTMLElement): string {
   const txt = row.querySelector('.b-text')?.textContent?.trim()
   if (txt) return txt
   const file = row.querySelector('.f-name')?.textContent?.trim()
-  return file ? '📄 ' + file : ''
+  return file ?? ''
 }
 
 function startReply(row: HTMLElement) {
@@ -7540,7 +7546,7 @@ function paintComposerBar() {
     return
   }
   if (!replyTo) return
-  $('reply-ico').replaceChildren(document.createTextNode('↩'))
+  $('reply-ico').innerHTML = icon('reply', 14)
   $('reply-who').textContent = replyTo.who || tr('Wiadomość')
   $('reply-text').textContent = replyTo.text
 }
@@ -7974,7 +7980,7 @@ let lastWebrtcProbe: WebrtcProbeResult | null = null
 
 function diagLine(mark: 'ok' | 'bad' | 'meh', text: string) {
   const cls = mark === 'ok' ? 'ok' : mark === 'bad' ? 'bad' : 'meh'
-  const sign = mark === 'ok' ? '✓' : mark === 'bad' ? '✖' : '·'
+  const sign = mark === 'ok' ? '✓' : mark === 'bad' ? '✗' : '·'
   return `<span class="${cls}">${sign}</span> ${escapeHtml(text)}`
 }
 
@@ -8251,7 +8257,7 @@ function paintEditedMark(s: HTMLElement, ev: MsgEv) {
     // The message arrived; the CORRECTION did not. Saying "undelivered" here
     // would name the wrong thing — what is undelivered is the fix, and the
     // consequence is specific enough to spell out.
-    s.textContent = tr(' · ⚠ poprawka nie dotarła')
+    s.replaceChildren(' · ', warnMark(), ' ' + tr('poprawka nie dotarła'))
     s.title = tr('Rozmówca wciąż widzi starą treść — mimo ponowień nie ma potwierdzenia')
     s.classList.add('warn')
     const again = document.createElement('button')
@@ -8376,7 +8382,7 @@ function appendFile(kind: 'me' | 'peer', env: FileEnv, ts: number, who?: string,
     if (album) bub.insertBefore(q, bub.querySelector('.b-album')); else bub.appendChild(q)
   }
   const wrap = document.createElement('div'); wrap.className = 'b-file' + (fileGone(env) ? ' gone' : '')
-  const ico = document.createElement('span'); ico.className = 'f-ico'; ico.textContent = '📄'
+  const ico = document.createElement('span'); ico.className = 'f-ico'; ico.innerHTML = icon('file', 22)
   const info = document.createElement('div'); info.className = 'f-info'
   const name = document.createElement('div'); name.className = 'f-name'; name.textContent = env.name; name.title = env.name
   const sub = document.createElement('div'); sub.className = 'f-sub'
@@ -9819,7 +9825,7 @@ async function activateRoom(pub: string) {
   // tooltip below is what it is for.
   // The name leads the tooltip now that the header can cut it short; the
   // fingerprint (the out-of-band MITM check) follows, as before.
-  $('peer-name').title = `${room.contact.name} · ` + tr('🔑 ') + peerFp + (room.contact.kid ? ` · KID ${room.contact.kid}` : '')
+  $('peer-name').title = `${room.contact.name} · ` + peerFp + (room.contact.kid ? ` · KID ${room.contact.kid}` : '')
   $('sess-peerid').textContent = room.conv ? room.conv.peerId.slice(0, 16) + '…' : '…'
   // Rebuild the transcript from the log; the module render state (msgEls/stateEls)
   // now describes this room.
@@ -10577,7 +10583,7 @@ async function deleteGroup(gid: string) {
   if (!iAmAdmin(gu)) { toast(tr('Tylko administrator może usunąć grupę')); return }
   try {
     // While the old topic is still theirs to read.
-    try { await gu.room?.sendText('🛑 Grupa została usunięta przez administratora.') } catch {}
+    try { await gu.room?.sendText('Grupa została usunięta przez administratora.') } catch {}
     await client.groups.deleteGroup(gid)   // rekey to me alone, then destroy the GK
     gu.room?.stop()
     owedInvites.forget(gid)
@@ -10607,7 +10613,7 @@ function renderGroups() {
     const pill = (gu.called ? `<span class="c-at" title="${tr('Ktoś zwrócił się do Ciebie')}">@</span>` : '')
       + (gu.unseen ? `<span class="c-unread">${gu.unseen > 99 ? '99+' : gu.unseen}</span>` : '')
     const admin = iAmAdmin(gu)
-    b.innerHTML = `<div class="avatar">👥</div><div class="c-info"><div class="c-name">${escapeHtml(groupDisplay(gu))}</div>`
+    b.innerHTML = `<div class="avatar">${icon('users', 18)}</div><div class="c-info"><div class="c-name">${escapeHtml(groupDisplay(gu))}</div>`
       + `<div class="c-sub"><span class="avatar-cluster sm">${avatarClusterHTML(gu.members, 4)}</span> ${gu.members.length} · ${icon('lock', 12)}</div></div>` + pill
       // Admin-only affordances, on the list itself: no need to open a group to
       // manage it. The members button opens the SAME popover the chat header
@@ -10617,9 +10623,9 @@ function renderGroups() {
       // key that repairs it. An admin button would be the wrong hand on the
       // wrong lever — and a rekey, which is what "reset the group" would mean,
       // changes the topic and locks out whoever is asleep at that moment.
-      + `<button class="g-edit" data-skd="1" title="${tr('Wyślij ponownie mój klucz do wszystkich')}">🔑</button>`
+      + `<button class="g-edit" data-skd="1" title="${tr('Wyślij ponownie mój klucz do wszystkich')}">${icon('key', 13)}</button>`
       + (admin ? `<button class="g-edit" data-ren="1" title="${tr('Zmień nazwę grupy')}">✎</button>` : '')
-      + (admin ? `<button class="g-edit" data-mem="1" title="${tr('Uczestnicy')}">👥</button>` : '')
+      + (admin ? `<button class="g-edit" data-mem="1" title="${tr('Uczestnicy')}">${icon('users', 13)}</button>` : '')
       + `<span class="c-x" title="${admin ? tr('Usuń grupę') : tr('Opuść grupę')}">×</span>`
     b.addEventListener('click', async (e: any) => {
       const d = e.target?.dataset ?? {}
@@ -10935,7 +10941,7 @@ async function activateGroup(gid: string) {
   $('chat-empty').hidden = true; $('chat-view').hidden = false
   showChatPane(true)
   focusComposer() // AFTER the pane is on screen — as in activateRoom
-  $('peer-avatar').textContent = tr('👥')
+  $('peer-avatar').innerHTML = icon('users', 18)
   $('peer-name').textContent = groupDisplay(gu); $('peer-name').title = ''
   $('peer-dot').className = 'dot ok'; $('peer-status').textContent = tr('{n} członków', { n: gu.members.length })
   // Participant cluster in the header -> click to see the full member list.

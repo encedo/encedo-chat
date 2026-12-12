@@ -1,6 +1,6 @@
 # feedback — where the in-app form lands
 
-The app's **💬 Feedback** button (web, desktop and Android alike) POSTs one small
+The app's **Feedback** button (web, desktop and Android alike) POSTs one small
 JSON document to `https://onchato.com/feedback`. `feedback.mjs` appends it to a
 JSONL file and answers `{ok:true,id}`. There is nothing else to it, on purpose:
 no account, no session, no database — a demo-day tester should be able to say
