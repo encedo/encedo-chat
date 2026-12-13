@@ -1568,7 +1568,15 @@ mod mobile {
 
     #[tauri::command]
     fn desk_notify(app: AppHandle, title: String, body: String, id: i32) -> Result<(), String> {
-        app.notification().builder().id(id).title(title).body(body).show().map_err(|e| e.to_string())
+        let n = app.notification().builder().id(id).title(title).body(body);
+        // The status-bar mark, named on each notification: without it the
+        // plugin falls back to the system's info glyph (an "i" in a circle).
+        // NOT through `plugins.notification.icon` in the config - the plugin's
+        // Rust half takes no config (`Builder<R, ()>`), so any object there
+        // fails plugin initialisation and the app dies at launch (0.5.10).
+        #[cfg(target_os = "android")]
+        let n = n.icon("ic_stat_onchato");
+        n.show().map_err(|e| e.to_string())
     }
 
     #[tauri::command]

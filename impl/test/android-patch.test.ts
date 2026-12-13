@@ -186,15 +186,21 @@ test('the status-bar icon exists at every density and both notification paths na
   assert.ok(kt.includes('R.drawable.ic_stat_onchato'), 'the service should draw the status-bar icon')
   assert.ok(!kt.includes('setSmallIcon(R.mipmap'), 'a mipmap in the status bar is the bug this fixed')
 
-  // WARNING: BISECT IN PROGRESS (0.5.20): APKs die at launch from 0.5.10 onward —
-  // activity gone, service icon standing — and this plugin config is the one
-  // 0.5.10 change that runs in the ACTIVITY's process. It is removed
-  // diagnostically; the assertion flips to pin the removal so the suite stays
-  // honest about the state it tests. When the culprit is confirmed and fixed,
-  // restore: conf.plugins?.notification?.icon === 'ic_stat_onchato'.
+  // Message notifications (tauri-plugin-notification) name the same drawable
+  // on each notification. Never through `plugins.notification` in the config:
+  // the plugin's Rust half is `Builder<R, ()>`, so any object there fails its
+  // initialisation and the app dies at launch - the 0.5.10 crash the 0.5.20
+  // bisect found. Without either, the status bar shows the system's info glyph.
   const conf = JSON.parse(readFileSync(new URL('tauri.android.conf.json', root), 'utf8'))
-  assert.equal(conf.plugins?.notification?.icon, undefined,
-    'the notification plugin config is diagnostically removed — see the bisect note above')
+  assert.equal(conf.plugins?.notification, undefined, 'a notification plugin config kills the app at launch (0.5.10)')
+  for (const f of ['tauri.conf.json']) {
+    assert.equal(JSON.parse(readFileSync(new URL(f, root), 'utf8')).plugins?.notification, undefined, `${f}: no notification plugin config`)
+  }
+  const rs = readFileSync(new URL('src/lib.rs', root), 'utf8')
+  const mobile = rs.slice(rs.indexOf('mod mobile {'))
+  const notify = mobile.slice(mobile.indexOf('fn desk_notify('), mobile.indexOf('fn desk_notify_permission('))
+  assert.match(notify, /#\[cfg\(target_os = "android"\)\]\s*let n = n\.icon\("ic_stat_onchato"\);/,
+    'a message notification on Android must name the status-bar icon, or it shows the system info glyph')
 
   // Android creates its own window: the webview belongs to the Activity and
   // Tauri attaches it before `setup` runs. The desktop config says
