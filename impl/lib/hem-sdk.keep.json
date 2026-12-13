@@ -1,11 +1,13 @@
 {
   "methods": [
+    "attest",
     "authorizePassword",
     "authorizeRemote",
     "createKeyPair",
     "deleteKey",
     "ecdh",
     "ecdhHkdf",
+    "getAttestation",
     "getKeyPublicInfo",
     "getStatus",
     "getVersion",
@@ -15,5 +17,5 @@
     "searchKeysAll",
     "updateKey"
   ],
-  "exports": ["HEM", "HemError"]
+  "exports": ["HEM", "HemError", "Attest"]
 }

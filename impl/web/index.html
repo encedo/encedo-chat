@@ -1182,6 +1182,36 @@
   .ix-abuse .danger{color:var(--err,#c0392b)}
   #peer-name.opens,#peer-avatar.opens{cursor:pointer}
   #sn-result{margin:0 0 10px}
+  /* "Is the key in a HEM?" (SPEC 7.7): B's card in the conversation, A's section in the contact window. */
+  .att-card{align-self:stretch;max-width:520px;margin:6px auto;background:var(--card);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--body)}
+  .att-card.soft{border-left-color:var(--warn)}
+  .att-card.done{border-left-color:var(--border);opacity:.85}
+  .att-h{display:flex;gap:8px;align-items:flex-start;color:var(--text);font-weight:600;font-size:14px}
+  .att-h svg{flex:none;margin-top:2px;color:var(--accent)}
+  .att-card.soft .att-h svg{color:var(--warn)}
+  .att-card ul{margin:0;padding-left:18px}
+  .att-card li{margin:2px 0}
+  .att-acts{display:flex;gap:8px}
+  .att-acts .btn-ghost{flex:1;min-height:40px}
+  .att-acts .btn-ghost.plain{background:transparent;color:var(--muted)}
+  .att-n{font-size:12px;color:var(--muted);margin:2px 0 8px}
+  .att-t{font-size:12.5px;color:var(--body);margin:0 0 8px}
+  .att-card .att-t,.att-card .att-n{margin:0}
+  .att-res{display:flex;gap:10px;align-items:flex-start;border-radius:10px;padding:10px 12px;margin:0 0 8px;font-size:12.5px}
+  .att-res svg{flex:none;margin-top:1px}
+  .att-res b{display:block;color:var(--text);font-size:13.5px}
+  .att-res span{color:var(--muted)}
+  .att-res.ok{background:var(--good-soft)}.att-res.ok svg{color:var(--good)}
+  .att-res.sw{background:var(--warn-soft)}.att-res.sw svg{color:var(--warn)}
+  .att-res.na{background:var(--bg);border:1px dashed var(--border)}.att-res.na svg{color:var(--muted)}
+  .att-res.bad{background:var(--warn-soft)}.att-res.bad b,.att-res.bad svg{color:var(--err)}
+  .att-det summary{cursor:pointer;color:var(--accent);font-weight:600;margin-top:4px}
+  .att-spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent);flex:none}
+  @media (prefers-reduced-motion:no-preference){.att-spin{animation:att-r 1s linear infinite}}
+  @keyframes att-r{to{transform:rotate(360deg)}}
+  #att-ask{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  .hemchip{display:inline-flex;align-items:center;gap:3px;font-family:var(--mono);font-size:10px;font-weight:600;color:var(--good);background:var(--good-soft);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:middle;line-height:16px}
+  .hemchip svg{flex:none}
   .btn-ghost{background:var(--accent-soft);color:var(--accent);border:none;border-radius:8px;padding:0 18px;font-weight:600}
   /* The drawer is position:fixed, so it does NOT inherit the safe-area padding
      .app gets in the compact layout — and the packaged webview is edge-to-edge,
@@ -1628,7 +1658,7 @@
           <button id="btn-back" title="Wróć do kontaktów" data-i18n-title="Wróć do kontaktów" aria-label="Wróć do kontaktów">‹</button>
           <div class="avatar" id="peer-avatar">··</div>
           <div class="who">
-            <div class="name"><span id="peer-name">—</span></div>
+            <div class="name"><span id="peer-name">—</span><span id="peer-hem"></span></div>
             <div class="sub"><span class="dot" id="peer-dot"></span> <span id="peer-status" data-i18n="poza pokojem">poza pokojem</span> <span id="members-cluster" class="avatar-cluster" hidden></span></div>
           </div>
           <!-- Synchronous product: the other person has to BE here. When they

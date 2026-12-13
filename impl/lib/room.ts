@@ -24,9 +24,9 @@ import { initiatorTagKey } from '../eh2/handshake.ts'
 import { T_MSG1 } from '../eh2/wire.ts'
 import {
   encodeEnvelope, decodeEnvelope, envMsg, envTyping, envPresence, envReaction, envFile, envRtc, envAck, envGroupSkd, envGroupSkdReq,
-  envEdit, envKnock, envRingGrant, envRingRevoke,
+  envEdit, envKnock, envRingGrant, envRingRevoke, envAttestReq, envAttestRes,
   type MsgEnv, type ReactionEnv, type EditEnv, type FileEnv, type FileMeta, type TypingState, type PresenceState, type RtcEnv, type AckEnv,
-  type GroupSkdEnv, type GroupSkdReqEnv, type SkdFields, type RingGrantEnv,
+  type GroupSkdEnv, type GroupSkdReqEnv, type SkdFields, type RingGrantEnv, type AttestReqEnv, type AttestResEnv,
 } from './envelope.ts'
 import type { QuoteRef } from './quote.ts'
 import { nowMs } from './time.ts'
@@ -104,6 +104,11 @@ export interface ChatOpts {
   /** The peer allows us to ring its phone (SPEC.md 7.6) - or no longer does. */
   onRingGrant?: (from: string, g: RingGrantEnv) => void
   onRingRevoke?: (from: string) => void
+  /** The peer asks for proof that our identity key is in a HEM (SPEC.md 7.7) -
+   *  shown to the person, never answered by the room. */
+  onAttestReq?: (from: string, r: AttestReqEnv) => void
+  /** The peer's answer to a question of ours. */
+  onAttestRes?: (from: string, r: AttestResEnv) => void
   onFile?: (from: string, f: FileEnv, meta?: { via: ContentVia }) => void
   /**
    * Which plane a `msg`/`file` of OURS just left on, each time it is sent (a
@@ -184,6 +189,8 @@ export function joinChat(node, topic: string, keys: RoomKeys, opts: ChatOpts = {
   const onKnock = opts.onKnock ?? (() => {})
   const onRingGrant = opts.onRingGrant ?? (() => {})
   const onRingRevoke = opts.onRingRevoke ?? (() => {})
+  const onAttestReq = opts.onAttestReq ?? (() => {})
+  const onAttestRes = opts.onAttestRes ?? (() => {})
   const onFile = opts.onFile ?? (() => {})
   const onSignal = opts.onSignal ?? (() => {})
   const onGroupSkd = opts.onGroupSkd ?? (() => {})
@@ -494,6 +501,18 @@ export function joinChat(node, topic: string, keys: RoomKeys, opts: ChatOpts = {
         touch(from)
         void confirm(env.id)
         if (firstSeq(from, env.seq)) onRingRevoke(from)
+        break
+      // Tracked both ways: a question that silently did not arrive would read
+      // as "no answer", which is what a refusal looks like.
+      case 'attest-req':
+        touch(from)
+        void confirm(env.id)
+        if (firstSeq(from, env.seq)) onAttestReq(from, env as AttestReqEnv)
+        break
+      case 'attest-res':
+        touch(from)
+        void confirm(env.id)
+        if (firstSeq(from, env.seq)) onAttestRes(from, env as AttestResEnv)
         break
       case 'group-skd': onGroupSkd(from, env as GroupSkdEnv); break
       case 'group-skd-req': onGroupSkdReq(from, env as GroupSkdReqEnv); break
@@ -1342,6 +1361,22 @@ export function joinChat(node, topic: string, keys: RoomKeys, opts: ChatOpts = {
     },
     sendRingRevoke: () => {
       const e = envRingRevoke(seq++)
+      const bytes = encodeEnvelope(e)
+      void emitContent(bytes)
+      trackDelivery(e.id, bytes)
+      return e.id
+    },
+    /** Ask for proof that the peer's key is in a HEM (SPEC.md 7.7); tracked, returns the id the answer names. */
+    sendAttestReq: (nonce: string, eph: string) => {
+      const e = envAttestReq(seq++, nonce, eph)
+      const bytes = encodeEnvelope(e)
+      void emitContent(bytes)
+      trackDelivery(e.id, bytes)
+      return e.id
+    },
+    /** Answer the question `ref` - only ever because the person said yes. Tracked. */
+    sendAttestRes: (ref: string, a: { kind: 'hem'; jwt: string; crt?: string } | { kind: 'soft' }) => {
+      const e = envAttestRes(seq++, ref, a)
       const bytes = encodeEnvelope(e)
       void emitContent(bytes)
       trackDelivery(e.id, bytes)

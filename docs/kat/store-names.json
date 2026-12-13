@@ -16,6 +16,7 @@
     "groups": "ec-70640d13d5e19f07-32e2e796e3d2ccb896d634a4f2abb63c",
     "netkey": "ec-70640d13d5e19f07-8b0a63755fb4eb62e71eb5bb22f44944",
     "ring": "ec-70640d13d5e19f07-0eee349f8389182e639f3f5ad2b3d770",
+    "attest": "ec-70640d13d5e19f07-2dc384e0c53035bf874654c754c476d6",
     "moved": "ec-70640d13d5e19f07-9f3a024ca983f09e0ebe9cab94078ef0"
   },
   "pin": {

@@ -246,6 +246,8 @@ competing with the room the user is waiting for.
 | adds or removes a group member | `updateKey` + one `ecdhHkdf` per NEW member |
 | joins a group | `importPublicKey` of `GK_pub`, then one derivation (`ecdhHkdf`) per member on first traffic |
 | leaves a group | `deleteKey` |
+| asks a contact for a key proof (§7.7), or checks the answer | **none** — the check is local (Web Crypto + the compiled-in Encedo CAs) |
+| allows a contact's key-proof question | `GET` + `POST /api/system/config/attestation` under the session's `use:<IK kid>` token — never before the person presses "allow" |
 | signs out | none |
 
 ---

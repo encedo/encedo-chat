@@ -31,6 +31,7 @@ export const SALTS = {
   gleft: 'encedo-chat-group-left-v1',
   netkey: 'encedo-chat-netkey-v1',
   ring: 'encedo-chat-ring-v1',
+  attest: 'encedo-chat-attest-v1',
 } as const
 export type Store = keyof typeof SALTS
 export const STORES = Object.keys(SALTS) as Store[]

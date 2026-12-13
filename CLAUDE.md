@@ -192,6 +192,7 @@ throws `invalid_arg` (the SDK's `MIGRATION.md`).
 | `updateKey(token, kid, label, descr)` | rename, marker rewrite |
 | `deleteKey(token, kid)` | contact removal, IK rotation |
 | `deriveKey(...)` | deterministic provisioning on two HEMs — provisioning/HA, not the message path |
+| `getAttestation(token)` / `attest(token, { nonce, aud, kid, popArgs })` | key attestation (SPEC 7.7, `lib/attest.ts`): the device certificate and the signed token, only after the person allowed it; `Attest.prepare` / `verify` / `verifyDevice` check it on the asking side against `lib/encedo-pki.ts`, offline. The device takes `keymgmt:use:<kid>` inside the sign-in's scope array (`api_scope_find`, each value compared exactly) - the API reference's "a string, not an array" is stale |
 
 A DESCR is passed as text (the SDK sends its UTF-8 bytes) and comes back as
 `description: Uint8Array`. In the HSM, unused today: `hmacHash`/`hmacVerify`,

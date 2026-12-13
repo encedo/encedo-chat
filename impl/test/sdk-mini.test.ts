@@ -64,6 +64,6 @@ test('the stripped build has every kept method and not the others', async () => 
   const { HEM, HemError } = await import('../lib/hem-sdk.mini.js')
   const h = new HEM('https://hem.invalid')
   for (const k of keep) assert.equal(typeof h[k], 'function', k)
-  for (const k of ['uploadFirmware', 'exdsaSign', 'attest', 'initialize']) assert.equal(h[k], undefined, `${k} is not shipped`)
+  for (const k of ['uploadFirmware', 'exdsaSign', 'initialize']) assert.equal(h[k], undefined, `${k} is not shipped`)
   assert.equal(typeof HemError, 'function')
 })

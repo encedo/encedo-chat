@@ -114,6 +114,9 @@ async function rooms(opts: {
   /** B side: a ring grant / revocation from A (SPEC.md 7.6). */
   onRingGrantB?: (from: string, g: any) => void
   onRingRevokeB?: (from: string) => void
+  /** B side: a question about its key, A side: the answer (SPEC.md 7.7). */
+  onAttestReqB?: (from: string, r: any) => void
+  onAttestResA?: (from: string, r: any) => void
 }) {
   const net = hub(opts.drop, opts.duplicate, opts.delayMs)
   const ss = new Uint8Array(32).fill(0x5e)
@@ -146,6 +149,7 @@ async function rooms(opts: {
     onUndelivered: opts.onUndeliveredA,
     onLateDelivered: opts.onLateDeliveredA,
     onStall: opts.onStallA,
+    onAttestRes: opts.onAttestResA,
     onPeerReplaced: (old, now) => replaced.push(`${old}→${now}`),
     ...retry,
   })
@@ -159,6 +163,7 @@ async function rooms(opts: {
     onGroupSkd: opts.onGroupSkdB,
     onRingGrant: opts.onRingGrantB,
     onRingRevoke: opts.onRingRevokeB,
+    onAttestReq: opts.onAttestReqB,
   })
   /** A second window for B's identity — same keys, new PeerId (a page reload). */
   const rejoinB = (id: string, collect: string[], logs?: string[]) =>
@@ -312,6 +317,36 @@ test('a ring grant crosses the ratchet, is confirmed, and a revocation follows i
   const rid = A.sendRingRevoke()
   await until(() => revoked.length === 1 && acked.includes(rid))
   assert.deepEqual(revoked, ['peer-a'])
+})
+
+test('an attestation question crosses the ratchet, is confirmed, and nothing answers it by itself', async (t) => {
+  const got: string[] = []
+  const asked: any[] = []
+  const answers: any[] = []
+  const acked: string[] = []
+  const { A, B } = await rooms({
+    collect: got,
+    onAttestReqB: (from, r) => asked.push({ from, r }),
+    onAttestResA: (from, r) => answers.push({ from, r }),
+    onDeliveredA: (id) => acked.push(id),
+  })
+  t.after(() => { A.stop(); B.stop() })
+  await until(() => A.secured().includes('peer-b') && B.secured().includes('peer-a'))
+
+  const nonce = 'A'.repeat(43) + '=', eph = 'B'.repeat(43) + '='
+  const qid = A.sendAttestReq(nonce, eph)
+  await until(() => asked.length === 1 && acked.includes(qid))
+  assert.equal(asked[0].from, 'peer-a')
+  assert.deepEqual([asked[0].r.id, asked[0].r.nonce, asked[0].r.eph], [qid, nonce, eph])
+  assert.equal(got.length, 0, 'a question is not a message')
+  // The room hands the question up and stops there: no answer leaves B unless
+  // the app sends one (the person's yes).
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(answers.length, 0, 'the room must never answer an attestation question itself')
+
+  B.sendAttestRes(qid, { kind: 'soft' })
+  await until(() => answers.length === 1)
+  assert.deepEqual([answers[0].from, answers[0].r.ref, answers[0].r.kind], ['peer-b', qid, 'soft'])
 })
 
 test('content typed before the handshake completes is queued, not lost', async (t) => {

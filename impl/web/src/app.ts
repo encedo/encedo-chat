@@ -110,6 +110,7 @@ import type { GroupSkdEnv } from '../../lib/envelope.ts'
 import published from '../../../infra/nodes.json'
 import { lastHemAddr, rememberHemAddr } from '../../lib/hemaddr.ts'
 import { icon, type Icon } from './icons.ts'
+import { makeAsk, checkAnswer, attested, hemAttestor, loadAttestBook, saveAttestBook, AttestPace, ATTEST_WAIT_MS, type AttestAsk, type AttestAnswer, type AttestBook, type AttestResult } from '../../lib/attest.ts'
 
 declare const __EC_NETWORK_PROFILE__: string
 declare const __EC_NETWORK__: string
@@ -406,7 +407,17 @@ let linkState: 'online' | 'reconnecting' | 'offline' = 'online'
 // same render functions: nothing is lost and no room is ever torn down to show
 // another. The module-level render state (msgEls/stateEls/security DOM, the
 // scroll counter) always describes whichever room is on screen.
+/** B's card for a question about its key (SPEC 7.7): what was asked and what the person did. */
+type AttestEv = {
+  t: 'attest'; ref: string; nonce: string; eph: string; at: number
+  state: 'ask' | 'busy' | 'sent' | 'declined' | 'expired' | 'error'
+  /** a software profile: the card offers "answer: software key" */
+  soft: boolean
+  name: string
+  err?: string
+}
 type Ev =
+  | AttestEv
   | { t: 'msg'; kind: 'me' | 'peer'; text: string; ts: number; id?: string; ooo?: boolean; who?: string; sent?: boolean
       /** Came back from the pin store on entry — it is on screen BECAUSE it is
        *  pinned, which is why unpinning takes it away again. */
@@ -777,6 +788,7 @@ function phoneWhat(w: Why): string {
     'group-create': tr('nowa grupa'),
     'group-admin': tr('zmiana w grupie'),
     'group-join': tr('zapis grupy {d}', { d }),
+    'attest': tr('dowód klucza dla {d}', { d }),
   } as Record<string, string>)[w.kind] ?? w.kind
   return s.trim()
 }
@@ -1064,6 +1076,7 @@ async function signInAs(hem: any, id: { kid: string; handle: string }) {
   await loadLeft(names, base)
   await loadPrefsFor(names, base)
   await loadRingFor(names, base)
+  await loadAttestFor(names, base, hemAttestor(hem, id.kid))
   await enterApp(
     hemId,
     mergedContactBook(hemContactBook(hem, id.kid), local.verdict === 'tampered' ? taintedBook() : local.book),
@@ -1775,6 +1788,7 @@ async function finishSoftLogin(name: string, id: Identity) {
   await loadLeft(names, base)
   await loadPrefsFor(names, base)
   await loadRingFor(names, base)
+  await loadAttestFor(names, base, null)
   await enterApp(id, localOnlyManager(local.verdict === 'tampered' ? taintedBook() : local.book), 'Software')
 }
 
@@ -2569,7 +2583,7 @@ function renderContacts() {
       : state === 'quiet' && stamp ? `<span class="c-seen">${escapeHtml(stamp)}</span>`
       : ''
     b.innerHTML = `<span class="dot ${dotClass}" title="${escapeHtml(dotTitle)}"></span><div class="avatar">${escapeHtml(initials(c.name))}</div>`
-      + `<div class="c-info"><div class="c-name">${escapeHtml(c.name)} <span class="src" title="${src.t}">${src.i}</span></div>`
+      + `<div class="c-info"><div class="c-name">${escapeHtml(c.name)} <span class="src" title="${src.t}">${src.i}</span>${hemMark(c.pub)}</div>`
       // For a cold contact the explanation goes FIRST: this line ellipsizes on a
       // phone, and the fingerprint losing its tail costs nothing next to the
       // sentence that says why the dot will never light.
@@ -3836,6 +3850,241 @@ document.getElementById('ring-on')?.addEventListener('change', async (e) => {
   ringTok = null
   toast(tr('Dzwonek wyłączony — nikt nie może do Ciebie dzwonić'))
 })
+
+// ---- "is the key in a HEM?" (SPEC 7.7, lib/attest.ts) -----------------------
+/**
+ * A asks from the contact window; B gets a card in the conversation and
+ * decides - nothing answers by itself, a software profile included (its card
+ * offers "answer: software key"), so a missing answer reads the same for
+ * everybody. B's yes costs two device calls under the token the session
+ * already holds for the identity key; A checks the answer against the Encedo
+ * root compiled into the app and keeps the result per contact key, sealed.
+ * A question waits 24 h; one per contact per hour on both sides.
+ */
+let attestBook: AttestBook | null = null
+let attestNames: Names | null = null, attestBase: Uint8Array | null = null
+/** B's HEM answering; null for a software profile. Set by the door that signed in. */
+let attestor: ((nonce: string, eph: string, why: Why) => Promise<AttestAnswer>) | null = null
+/** A's open questions: contact key -> the question (its ephemeral key lives only here). */
+const attestAsks = new Map<string, { ask: AttestAsk; id: string; at: number; timer: any }>()
+/** Questions that ran out without an answer this session: contact key -> when. */
+const attestSilent = new Map<string, number>()
+const attestPaceOut = new AttestPace(), attestPaceIn = new AttestPace()
+const persistAttest = () => { if (attestNames && attestBook) void saveAttestBook(localKV(), attestBase, attestNames, attestBook, (m) => ecLog(m, 'debug')) }
+
+async function loadAttestFor(names: Names, base: Uint8Array | null, answer: typeof attestor) {
+  attestNames = names; attestBase = base; attestor = answer
+  attestBook = await loadAttestBook(localKV(), base, names, (m) => ecLog(m, 'debug'))
+}
+
+/** The verdict on a contact's key, when one was reached for the key it has now. */
+const attestOf = (pub: string): AttestResult | undefined => {
+  const r = attestBook?.results[pub]
+  return r && r.pub === pub ? r : undefined
+}
+/** The mark beside a name: only for a key a HEM vouched for. */
+const hemMark = (pub: string): string => attested(attestOf(pub), pub)
+  ? ` <span class="hemchip" title="${escapeHtml(tr('Klucz w HEM — sprawdzone {date}', { date: new Date(attestOf(pub)!.at).toLocaleDateString() }))}">${icon('shield', 11)} HEM</span>`
+  : ''
+
+function attestLine(name: string, r: AttestResult): string {
+  switch (r.level) {
+    case 'hard': return tr('{name}: klucz w sprzętowym HEM (PPA) — dowód sprawdzony', { name })
+    case 'soft': return tr('{name}: klucz w HEM EPA — dowód sprawdzony', { name })
+    case 'software': return tr('{name}: klucz programowy — ten profil nie ma HEM', { name })
+    case 'epa-unverified': return tr('{name}: odpowiedź z HEM EPA, której nie da się jeszcze potwierdzić', { name })
+    case 'imported': return tr('{name}: klucz jest w HEM, ale trafił tam z zewnątrz — nie został w nim wygenerowany', { name })
+    default: return tr('{name}: dowód NIE przeszedł weryfikacji — porównajcie numer bezpieczeństwa na żywo', { name })
+  }
+}
+
+/** A: send the question. */
+async function attestAsk(c: Contact) {
+  const room = rooms.get(c.pub)
+  if (!room?.conv || attestAsks.has(c.pub)) return
+  if (!attestPaceOut.take(c.pub)) { paintAttestBox(c); return }
+  let ask: AttestAsk
+  try { ask = await makeAsk(c.pub) } catch (e) { attestPaceOut.undo(c.pub); toast(tr('Nie udało się przygotować prośby: {why}', { why: String((e as any)?.message ?? e) })); return }
+  const id = room.conv.sendAttestReq(ask.nonce, ask.eph)
+  const timer = setTimeout(() => {
+    if (attestAsks.get(c.pub)?.id !== id) return
+    attestAsks.delete(c.pub)
+    attestSilent.set(c.pub, nowMs())
+    record(room, { t: 'sys', text: tr('{name} nie odpowiedział(a) na prośbę o dowód klucza', { name: c.name }) })
+    if (infoShown === 'sec' && activePub === c.pub) paintAttestBox(c)
+  }, ATTEST_WAIT_MS)
+  attestAsks.set(c.pub, { ask, id, at: nowMs(), timer })
+  attestSilent.delete(c.pub)
+  ecLog('attest: question sent')
+  record(room, { t: 'sys', text: tr('Wysłano {name} prośbę o dowód, że klucz jest w HEM', { name: c.name }) })
+  paintAttestBox(c)
+}
+
+/** A: forget the question; an answer arriving later is ignored. */
+function attestCancel(c: Contact) {
+  const p = attestAsks.get(c.pub)
+  if (!p) return
+  clearTimeout(p.timer); attestAsks.delete(c.pub)
+  const room = rooms.get(c.pub)
+  if (room) record(room, { t: 'sys', text: tr('Anulowano prośbę o dowód klucza') })
+  paintAttestBox(c)
+}
+
+/** A: the answer came. Checked here, against nobody but the compiled-in root. */
+async function attestAnswered(room: Room, r: { ref: string; kind: 'hem' | 'soft'; jwt?: string; crt?: string }) {
+  const pub = room.contact.pub
+  const p = attestAsks.get(pub)
+  if (!p || p.id !== r.ref) { ecLog('attest: an answer to no open question - ignored', 'debug'); return }
+  clearTimeout(p.timer); attestAsks.delete(pub)
+  const res = await checkAnswer(r.kind === 'hem' ? { kind: 'hem', jwt: r.jwt ?? '', ...(r.crt ? { crt: r.crt } : {}) } : { kind: 'soft' }, p.ask, pub)
+  ecLog(`attest: answer checked -> ${res.level}${res.why ? ` (${res.why})` : ''}`)
+  if (attestBook) { attestBook.results[pub] = res; persistAttest() }
+  record(room, { t: 'sys', text: attestLine(room.contact.name, res) })
+  if (infoShown === 'sec' && activePub === pub) paintAttestBox(room.contact)
+  if (activePub === pub) paintPeerMark(room)
+  renderContacts()
+}
+
+/** B: a question arrived. A card, and nothing else - the person decides. */
+function attestAsked(room: Room, r: { id: string; nonce: string; eph: string }) {
+  const pub = room.contact.pub
+  if (!attestPaceIn.take(pub)) { ecLog('attest: a second question within the hour - dropped', 'debug'); return }
+  const ev: AttestEv = { t: 'attest', ref: r.id, nonce: r.nonce, eph: r.eph, at: nowMs(), state: 'ask', soft: !attestor, name: room.contact.name }
+  record(room, ev)
+  if (!isViewing(room)) { room.unseen++; renderContacts() }
+  if (planArrivalBar({ onScreen: !document.hidden, viewing: isViewing(room), mine: false, group: false, mentioned: false })) {
+    showArrivalBar(room.contact.name, tr('Prośba o dowód klucza'), () => void activateRoom(pub))
+  }
+  setTimeout(() => { if (ev.state === 'ask') { ev.state = 'expired'; repaintAttestCard(ev) } }, ATTEST_WAIT_MS)
+}
+
+/** B: yes. */
+async function attestAllow(ev: AttestEv) {
+  if (ev.state !== 'ask') return
+  const room = [...rooms.values()].find((x) => x.log.includes(ev))
+  if (!room?.conv) { ev.state = 'error'; ev.err = tr('rozmowa jest zamknięta'); repaintAttestCard(ev); return }
+  ev.state = 'busy'; repaintAttestCard(ev)
+  try {
+    const ans: AttestAnswer = attestor ? await attestor(ev.nonce, ev.eph, { kind: 'attest', detail: room.contact.name }) : { kind: 'soft' }
+    room.conv.sendAttestRes(ev.ref, ans)
+    ev.state = 'sent'
+    ecLog(`attest: answered (${ans.kind})`)
+  } catch (e: any) {
+    ev.state = 'error'; ev.err = String(e?.code ?? e?.message ?? e)
+    ecLog(`attest: the device did not answer - ${ev.err}`)
+  }
+  repaintAttestCard(ev)
+}
+function attestDecline(ev: AttestEv) {
+  if (ev.state !== 'ask') return
+  ev.state = 'declined'; repaintAttestCard(ev)
+}
+
+/** The card's markup for its state. */
+function attestCardHtml(ev: AttestEv): string {
+  const q = `<div class="att-h">${icon(ev.soft ? 'laptop' : 'shield', 16)}<span>${escapeHtml(tr('{name} prosi o dowód, że Twój klucz jest w HEM', { name: ev.name }))}</span></div>`
+  if (ev.state === 'ask' || ev.state === 'busy') {
+    const busy = ev.state === 'busy'
+    const body = ev.soft
+      ? `<div class="att-t">${escapeHtml(tr('Ten profil jest programowy — Twój klucz nie leży w HEM, więc nie ma czego poświadczyć. Odpowiedź powie tylko tyle.'))}</div>`
+      : `<div class="att-t">${escapeHtml(tr('Jeśli się zgodzisz, {name} zobaczy:', { name: ev.name }))}</div><ul>`
+        + `<li>${escapeHtml(tr('że Twój klucz jest w sprzętowym HEM i z niego nie wychodzi'))}</li>`
+        + `<li><b>${escapeHtml(tr('numer Twojego modułu HEM'))}</b> — ${escapeHtml(tr('ten sam dla każdej tożsamości w tym module'))}</li>`
+        + `<li>${escapeHtml(tr('wersję firmware i politykę modułu'))}</li>`
+        + `<li>${escapeHtml(tr('sposób logowania (hasło lub telefon)'))}</li></ul>`
+    return q + body
+      + `<div class="att-acts"><button class="btn-ghost att-yes"${busy ? ' disabled' : ''}>${escapeHtml(busy ? tr('Wysyłam…') : ev.soft ? tr('Odpowiedz: klucz programowy') : tr('Zgadzam się'))}</button>`
+      + `<button class="btn-ghost plain att-no"${busy ? ' disabled' : ''}>${escapeHtml(tr('Nie teraz'))}</button></div>`
+      + `<div class="att-n">${escapeHtml(tr('„Nie teraz” niczego nie wysyła — {name} zobaczy tylko brak odpowiedzi.', { name: ev.name }))}</div>`
+  }
+  const done = ev.state === 'sent' ? tr('Wysłano {name} odpowiedź', { name: ev.name })
+    : ev.state === 'declined' ? tr('Bez odpowiedzi — {name} widzi tylko, że jej nie ma', { name: ev.name })
+      : ev.state === 'expired' ? tr('Prośba wygasła bez odpowiedzi')
+        : tr('HEM nie odpowiedział ({why}) — nic nie zostało wysłane', { why: ev.err ?? '?' })
+  return q + `<div class="att-t">${escapeHtml(done)} · ${localHHMM(ev.at)}</div>`
+}
+
+function appendAttestCard(ev: AttestEv) {
+  const box = $('messages')
+  const stick = atBottom()
+  const el = document.createElement('div')
+  el.className = 'att-card' + (ev.soft ? ' soft' : '') + (ev.state === 'ask' || ev.state === 'busy' ? '' : ' done')
+  el.dataset.attest = ev.ref
+  el.innerHTML = attestCardHtml(ev)
+  el.querySelector('.att-yes')?.addEventListener('click', () => void attestAllow(ev))
+  el.querySelector('.att-no')?.addEventListener('click', () => attestDecline(ev))
+  box.appendChild(el)
+  if (stick) box.scrollTop = box.scrollHeight
+}
+/** Redraw a card in place when its room is on screen; the log carries the state for a replay. */
+function repaintAttestCard(ev: AttestEv) {
+  const old = $('messages').querySelector(`[data-attest="${CSS.escape(ev.ref)}"]`)
+  if (!old) return
+  const box = $('messages')
+  const next = document.createElement('div')
+  next.className = 'att-card' + (ev.soft ? ' soft' : '') + (ev.state === 'ask' || ev.state === 'busy' ? '' : ' done')
+  next.dataset.attest = ev.ref
+  next.innerHTML = attestCardHtml(ev)
+  next.querySelector('.att-yes')?.addEventListener('click', () => void attestAllow(ev))
+  next.querySelector('.att-no')?.addEventListener('click', () => attestDecline(ev))
+  box.replaceChild(next, old)
+}
+
+/** The contact window's section: the verdict, the open question, or the button. */
+function paintAttestBox(c: Contact) {
+  const box = document.getElementById('att-box')
+  if (!box) return
+  const r = attestOf(c.pub)
+  const open = attestAsks.get(c.pub)
+  const silent = attestSilent.get(c.pub)
+  const room = rooms.get(c.pub)
+  const parts: string[] = []
+  if (r) {
+    const cls = r.level === 'hard' || r.level === 'soft' ? 'ok' : r.level === 'failed' ? 'bad' : r.level === 'software' ? 'sw' : 'na'
+    const title = r.level === 'hard' ? tr('Klucz w sprzętowym HEM')
+      : r.level === 'soft' ? tr('Klucz w HEM EPA')
+        : r.level === 'software' ? tr('Klucz programowy')
+          : r.level === 'epa-unverified' ? tr('HEM EPA — nie potwierdzone')
+            : r.level === 'imported' ? tr('Klucz zaimportowany do HEM')
+              : tr('Dowód nie przeszedł weryfikacji')
+    const sub = tr('sprawdzone {date}', { date: new Date(r.at).toLocaleString() })
+    const ico: Icon = cls === 'ok' ? 'shield' : cls === 'bad' ? 'warn' : cls === 'sw' ? 'laptop' : 'warn'
+    const det = r.skid
+      ? `<details class="att-det"><summary>${escapeHtml(tr('Szczegóły dowodu'))}</summary><dl class="ix-kv">`
+        + `<dt>${escapeHtml(tr('moduł HEM'))}</dt><dd>${escapeHtml(r.skid.slice(0, 8) + '…' + r.skid.slice(-4))}</dd>`
+        + (r.hwv ? `<dt>${escapeHtml(tr('sprzęt'))}</dt><dd>${escapeHtml(r.hwv)}</dd>` : '')
+        + (r.fwv ? `<dt>firmware</dt><dd>${escapeHtml(r.fwv)}</dd>` : '')
+        + (r.mth ? `<dt>${escapeHtml(tr('logowanie'))}</dt><dd>${escapeHtml(r.mth === 'pwd' ? tr('hasło') : tr('telefon'))}</dd>` : '')
+        + (r.why ? `<dt>${escapeHtml(tr('powód'))}</dt><dd>${escapeHtml(r.why)}</dd>` : '')
+        + '</dl></details>'
+      : ''
+    parts.push(`<div class="att-res ${cls}">${icon(ico, 16)}<div><b>${escapeHtml(title)}</b><span>${escapeHtml(sub)}</span>${det}</div></div>`)
+  }
+  if (open) {
+    parts.push(`<div class="att-res na"><span class="att-spin"></span><div><b>${escapeHtml(tr('Czekam na odpowiedź {name}', { name: c.name }))}</b>`
+      + `<span>${escapeHtml(tr('Prośba wysłana {t} · bez odpowiedzi po 24 h pokażemy „brak odpowiedzi”', { t: localHHMM(open.at) }))}</span></div></div>`
+      + `<div class="sn-acts"><button class="btn-ghost" id="att-cancel">${escapeHtml(tr('Anuluj prośbę'))}</button></div>`)
+  } else {
+    if (silent && (!r || r.at < silent)) parts.push(`<div class="att-res na">${icon('warn', 16)}<div><b>${escapeHtml(tr('Brak odpowiedzi'))}</b><span>${escapeHtml(tr('{name} nie odpowiedział(a) w ciągu 24 h', { name: c.name }))}</span></div></div>`)
+    if (!r) parts.push(`<div class="att-t">${escapeHtml(tr('Numer bezpieczeństwa potwierdza, że to klucz {name}. Ten dowód pokaże, czy klucz leży w sprzętowym HEM, a nie w programie lub symulatorze.', { name: c.name }))}</div>`)
+    const wait = attestPaceOut.wait(c.pub)
+    const can = !!room?.conv && wait === 0
+    parts.push(`<div class="sn-acts"><button class="btn-ghost" id="att-ask"${can ? '' : ' disabled'}>${icon('shield', 14)} ${escapeHtml(r ? tr('Poproś ponownie') : tr('Poproś o dowód'))}</button></div>`)
+    parts.push(`<div class="att-n">${escapeHtml(!room?.conv ? tr('Otwórz rozmowę z {name}, żeby poprosić.', { name: c.name })
+      : wait ? tr('Kolejna prośba za {m} min.', { m: Math.ceil(wait / 60_000) })
+        : tr('{name} zobaczy prośbę i sam(a) zdecyduje. Jeśli się zgodzi, poznasz też numer jego/jej modułu HEM.', { name: c.name }))}</div>`)
+  }
+  box.innerHTML = parts.join('')
+  document.getElementById('att-ask')?.addEventListener('click', () => void attestAsk(c))
+  document.getElementById('att-cancel')?.addEventListener('click', () => attestCancel(c))
+}
+
+/** The header's mark for the room on screen. */
+function paintPeerMark(room: Room) {
+  const el = document.getElementById('peer-hem')
+  if (!el) return
+  el.innerHTML = hemMark(room.contact.pub)
+}
 
 // ---- reading a QR: pairing, and the one honest verification ----------------
 /**
@@ -7121,6 +7370,7 @@ function openSecInfo() {
     + `<div class="msg" id="sn-result"></div>`
     + `<div class="sn-acts"><button class="btn-ghost" id="sn-show">${escapeHtml(tr('Pokaż kod QR'))}</button>`
     + (scanSupported() ? `<button class="btn-ghost" id="sn-scan">${escapeHtml(tr('Zeskanuj kod'))}</button>` : '') + '</div>'
+    + `<div class="ix-h">${escapeHtml(tr('Klucz w HEM'))}</div><div id="att-box"></div>`
     + `<dl class="ix-kv">`
     + `<dt>${escapeHtml(tr('Kontakt zapisany'))}</dt><dd>${escapeHtml(src)}</dd>`
     + (c.kid ? `<dt>KID</dt><dd>${escapeHtml(shortKid(c.kid))}</dd>` : '')
@@ -7133,6 +7383,7 @@ function openSecInfo() {
   document.getElementById('ix-report')?.addEventListener('click', () => void reportContact(c))
   document.getElementById('ix-ring')?.addEventListener('change', (e) => void setRingConsent(c, (e.target as HTMLInputElement).checked))
   document.getElementById('ix-block')?.addEventListener('click', () => void blockContact(c))
+  paintAttestBox(c)
   const sn = safetyFor(c.pub)
   if (!sn) return
   void sn.then((n) => {
@@ -9775,6 +10026,7 @@ function applyEv(ev: Ev) {
   else if (ev.t === 'react') addReaction(ev.id, ev.emoji)
   else if (ev.t === 'delivery') setDelivery(ev.id, ev.state, ev.ms)
   else if (ev.t === 'file') appendFile(ev.kind, ev.file, ev.ts, ev.who, ev.au)
+  else if (ev.t === 'attest') appendAttestCard(ev)
   else if (ev.t === 'pinhdr') {
     const n = roomPins(pinRoomId()).length
     if (n) {
@@ -9826,6 +10078,7 @@ async function activateRoom(pub: string) {
   // The name leads the tooltip now that the header can cut it short; the
   // fingerprint (the out-of-band MITM check) follows, as before.
   $('peer-name').title = `${room.contact.name} · ` + peerFp + (room.contact.kid ? ` · KID ${room.contact.kid}` : '')
+  paintPeerMark(room)
   $('sess-peerid').textContent = room.conv ? room.conv.peerId.slice(0, 16) + '…' : '…'
   // Rebuild the transcript from the log; the module render state (msgEls/stateEls)
   // now describes this room.
@@ -9958,6 +10211,8 @@ async function openRoomFor(contact: Contact, foreground: boolean) {
       // longer hold (the usual case after a reload) simply has nothing to change.
       onKnock: () => knockReceived(room),
       onRingGrant: (_from, g) => ringGrantReceived(room, g),
+      onAttestReq: (_from, r) => attestAsked(room, r),
+      onAttestRes: (_from, r) => void attestAnswered(room, r),
       onRingRevoke: () => ringRevokeReceived(room),
       onEdit: (_from, e) => {
         const ev = findMsgEv(room, e.to)
@@ -10943,6 +11198,7 @@ async function activateGroup(gid: string) {
   focusComposer() // AFTER the pane is on screen — as in activateRoom
   $('peer-avatar').innerHTML = icon('users', 18)
   $('peer-name').textContent = groupDisplay(gu); $('peer-name').title = ''
+  { const m = document.getElementById('peer-hem'); if (m) m.innerHTML = '' }
   $('peer-dot').className = 'dot ok'; $('peer-status').textContent = tr('{n} członków', { n: gu.members.length })
   // Participant cluster in the header -> click to see the full member list.
   const cluster = $('members-cluster'); cluster.hidden = false; cluster.innerHTML = avatarClusterHTML(gu.members)

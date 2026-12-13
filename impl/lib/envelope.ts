@@ -199,9 +199,21 @@ export interface IkRotateEnv extends BaseEnv { t: 'ik-rotate'; newPub: string; e
 export interface RingGrantEnv extends BaseEnv { t: 'ring-grant'; cap: string; rk: string; exp: number }
 /** The grant is withdrawn: forget it. */
 export interface RingRevokeEnv extends BaseEnv { t: 'ring-revoke' }
+/**
+ * A asks B for proof that B's identity key is in a hardware HEM (SPEC.md 7.7):
+ * a 32-byte nonce and A's ephemeral X25519 key for the proof of possession,
+ * both base64. Rides the 1:1 ratchet only; B's person decides.
+ */
+export interface AttestReqEnv extends BaseEnv { t: 'attest-req'; nonce: string; eph: string }
+/**
+ * B's answer to the request `ref`: `hem` with the device's attestation token
+ * and, when the device has one, its certificate (base64 DER); `soft` - this
+ * profile has no HEM. A refusal is no message at all.
+ */
+export interface AttestResEnv extends BaseEnv { t: 'attest-res'; ref: string; kind: 'hem' | 'soft'; jwt?: string; crt?: string }
 export interface UnknownEnv extends BaseEnv { [k: string]: unknown }
 
-export type KnownEnv = MsgEnv | TypingEnv | PresenceEnv | ReactionEnv | EditEnv | KnockEnv | FileEnv | RtcEnv | AckEnv | GroupSkdEnv | GroupSkdReqEnv | IkRotateEnv | RingGrantEnv | RingRevokeEnv
+export type KnownEnv = MsgEnv | TypingEnv | PresenceEnv | ReactionEnv | EditEnv | KnockEnv | FileEnv | RtcEnv | AckEnv | GroupSkdEnv | GroupSkdReqEnv | IkRotateEnv | RingGrantEnv | RingRevokeEnv | AttestReqEnv | AttestResEnv
 export type Envelope = KnownEnv | UnknownEnv
 export type FileMeta = Omit<FileEnv, keyof BaseEnv>
 
@@ -243,10 +255,22 @@ export const envGroupSkd = (seq: number, f: SkdFields): GroupSkdEnv => {
 export const envGroupSkdReq = (seq: number, gid: string, epoch: number): GroupSkdReqEnv => ({ ...base('group-skd-req', seq), gid, epoch })
 export const envRingGrant = (seq: number, cap: string, rk: string, exp: number): RingGrantEnv => ({ ...base('ring-grant', seq), cap, rk, exp })
 export const envRingRevoke = (seq: number): RingRevokeEnv => ({ ...base('ring-revoke', seq) })
+export const envAttestReq = (seq: number, nonce: string, eph: string): AttestReqEnv => ({ ...base('attest-req', seq), nonce, eph })
+export const envAttestRes = (seq: number, ref: string, a: { kind: 'hem'; jwt: string; crt?: string } | { kind: 'soft' }): AttestResEnv =>
+  ({ ...base('attest-res', seq), ref, ...(a.kind === 'hem' ? { kind: 'hem' as const, jwt: a.jwt, ...(a.crt ? { crt: a.crt } : {}) } : { kind: 'soft' as const }) })
 
 export const encodeEnvelope = (e: Envelope): Uint8Array => te.encode(JSON.stringify(e))
 
 const FORMATS = new Set<string>(['plain'])
+/** 32 bytes, base64 with padding: the attestation nonce and ephemeral key. */
+const B64_32 = /^[A-Za-z0-9+/]{43}=$/
+/** Bounds of an attestation answer (lib/attest.ts ATTEST_JWT_MAX / ATTEST_CRT_MAX). */
+const JWT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
+const isAttestRes = (m: any): boolean => typeof m.ref === 'string' && m.ref.length > 0 && m.ref.length <= 32 && (
+  m.kind === 'soft'
+    ? m.jwt === undefined && m.crt === undefined
+    : m.kind === 'hem' && typeof m.jwt === 'string' && m.jwt.length <= 8192 && JWT_RE.test(m.jwt)
+      && (m.crt === undefined || (typeof m.crt === 'string' && m.crt.length > 0 && m.crt.length <= 4096 && /^[A-Za-z0-9+/]+={0,2}$/.test(m.crt))))
 const TYPING = new Set<string>(['start', 'stop'])
 const PRESENCE = new Set<string>(['active', 'away', 'leave'])
 
@@ -316,6 +340,8 @@ export function decodeEnvelope(bytes: Uint8Array): Envelope | null {
     case 'ring-grant': return (typeof m.cap === 'string' && m.cap.length > 0 && m.cap.length <= 1024 && typeof m.rk === 'string' && m.rk.length > 0 && m.rk.length <= 64
         && Number.isInteger(m.exp) && m.exp > 0) ? (m as RingGrantEnv) : null
     case 'ring-revoke': return m as RingRevokeEnv
+    case 'attest-req': return (typeof m.nonce === 'string' && B64_32.test(m.nonce) && typeof m.eph === 'string' && B64_32.test(m.eph)) ? (m as AttestReqEnv) : null
+    case 'attest-res': return isAttestRes(m) ? (m as AttestResEnv) : null
     case 'ik-rotate': return (typeof m.newPub === 'string' && typeof m.effectiveFrom === 'number') ? (m as IkRotateEnv) : null
     default: return m as UnknownEnv // forward-compat: dispatcher ignores unknown types
   }

@@ -610,6 +610,10 @@ export interface Conversation {
   sendRingGrant(cap: string, rk: string, exp: number): string
   /** Withdraw it; tracked, returns the id. */
   sendRingRevoke(): string
+  /** Ask this contact for proof that its key is in a HEM (SPEC.md 7.7); tracked, returns the id. */
+  sendAttestReq(nonce: string, eph: string): string
+  /** Answer such a question - only after the person said yes; tracked, returns the id. */
+  sendAttestRes(ref: string, a: { kind: 'hem'; jwt: string; crt?: string } | { kind: 'soft' }): string
   /** Hand a group's Sender-Key Distribution to this contact over the ratchet (§8). */
   sendGroupSkd(skd: SkdFields): void
   /** Ask this contact to hand ITS sender key for a group over again (§8 repair) —
@@ -1537,6 +1541,8 @@ async function openRoom(
     onKnock: opts.onKnock,
     onRingGrant: opts.onRingGrant,
     onRingRevoke: opts.onRingRevoke,
+    onAttestReq: opts.onAttestReq,
+    onAttestRes: opts.onAttestRes,
     onFile: opts.onFile,
     onSentVia: opts.onSentVia,
     onSignal: (from, env) => plane?.onSignal(from, env),
@@ -1612,6 +1618,8 @@ async function openRoom(
     sendKnock: () => room.sendKnock(),
     sendRingGrant: (cap, rk, exp) => room.sendRingGrant(cap, rk, exp),
     sendRingRevoke: () => room.sendRingRevoke(),
+    sendAttestReq: (nonce, eph) => room.sendAttestReq(nonce, eph),
+    sendAttestRes: (ref, a) => room.sendAttestRes(ref, a),
     sendGroupSkd: (skd) => room.sendGroupSkd(skd),
     sendGroupSkdReq: (gid, epoch) => room.sendGroupSkdReq(gid, epoch),
     sendFile: (f) => room.sendFile(f),

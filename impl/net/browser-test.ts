@@ -1974,6 +1974,45 @@ async function main() {
       `return !document.title.includes('puka')`, 10_000)
     step('with the tab hidden the title flashes, and coming back clears it')
 
+    scenario('a key proof is asked, decided by hand, and checked (SPEC 7.7)')
+    // Software profiles on both sides: the whole wire path runs - question,
+    // B's card, B's answer, A's verdict - and the one thing a software profile
+    // cannot do (attest a HEM key) is exactly what its card says. Nothing on
+    // B's side may answer before the click.
+    await A.eval(`document.getElementById('peer-name').click(); return 1`)
+    await A.waitFor('A sees the HEM section in the contact window', `
+      const b = document.getElementById('att-ask'); return !!b && !b.disabled`, 10_000)
+    await A.eval(`document.getElementById('att-ask').click(); return 1`)
+    await A.waitFor('A waits, and says so', `return (document.getElementById('att-box')?.textContent || '').includes('Czekam na odpowiedź')`, 5_000)
+    await B.waitFor('B gets a card, not an answer', `
+      const c = document.querySelector('#messages .att-card');
+      return !!c && !!c.querySelector('.att-yes') && c.textContent.includes('prosi o dowód')`, 20_000)
+    const cardSays = await B.eval<string>(`return document.querySelector('#messages .att-card .att-yes').textContent`)
+    if (!cardSays.includes('klucz programowy')) throw new Error(`a software profile's card offers "${cardSays}", not the software answer`)
+    await sleep(1_500)
+    const early = await A.eval<boolean>(`return (document.getElementById('att-box')?.textContent || '').includes('Czekam na odpowiedź')`)
+    if (!early) throw new Error('A has a verdict before B pressed anything - something answered by itself')
+    if (process.env.SHOT) {
+      const dir = process.env.SHOT_DIR ?? '/tmp'
+      await B.screenshot(`${dir}/attest-card-b.png`)
+      await A.screenshot(`${dir}/attest-wait-a.png`)
+    }
+    step('B was asked and nothing answered for B')
+    await B.eval(`document.querySelector('#messages .att-card .att-yes').click(); return 1`)
+    await B.waitFor('B\'s card says what was sent', `return document.querySelector('#messages .att-card.done')?.textContent.includes('Wysłano') ?? false`, 10_000)
+    await A.waitFor('A got the verdict', `
+      return (document.getElementById('att-box')?.textContent || '').includes('Klucz programowy')
+        && document.getElementById('messages').textContent.includes('klucz programowy')`, 20_000)
+    const mark = await A.eval<boolean>(`return !!document.querySelector('#peer-hem .hemchip')`)
+    if (mark) throw new Error('a software key got the HEM mark')
+    if (process.env.SHOT) {
+      const dir = process.env.SHOT_DIR ?? '/tmp'
+      await A.screenshot(`${dir}/attest-result-a.png`)
+      await B.screenshot(`${dir}/attest-done-b.png`)
+    }
+    await A.eval(`document.getElementById('info-close').click(); return 1`)
+    step('B answered by hand, A was told "software key", and no HEM mark appeared')
+
     scenario('transport upgrade to a direct DataChannel')
     // Assert on the CLASS, not the label. The harness runs with ?lang=pl, where
     // this badge reads "Bezpośrednio" — so matching the English word reported

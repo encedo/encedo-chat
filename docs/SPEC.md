@@ -467,7 +467,7 @@ What §7.2 seals is a JSON envelope `{ v, t, id, ts, seq, …payload }`. `v = 1`
 
 **Size.** A published frame is at most 65 536 bytes (§5.6, §13.1), so a text `body` is capped at 62 464 bytes of its JSON encoding: 3 072 bytes of headroom for the envelope, the ratchet header (up to 2 319 B) and the origin envelope (§13). The composer refuses beyond it.
 
-**Types**, exactly these thirteen:
+**Types**, exactly these fifteen:
 
 | `t` | payload | notes |
 |---|---|---|
@@ -482,6 +482,7 @@ What §7.2 seals is a JSON envelope `{ v, t, id, ts, seq, …payload }`. `v = 1`
 | `rtc` | `{ to, sig }` | WebRTC signalling (§13) |
 | `group-skd`, `group-skd-req` | §8.3 | group distribution, over the 1:1 ratchet |
 | `ring-grant`, `ring-revoke` | §7.6 | permission to ring this phone, over the 1:1 ratchet |
+| `attest-req`, `attest-res` | §7.7 | proof that a contact's identity key is in a HEM, over the 1:1 ratchet |
 
 One further type is reserved: `ik-rotate { newPub, effectiveFrom }` (identity-key rotation, `RATIONALE.md`). The decoder knows its shape and drops a malformed one; no client builds it and none acts on it.
 
@@ -540,6 +541,31 @@ A fresh ephemeral per seal makes two contacts' capabilities for one token unrela
 **Who rang.** The phone keeps the `note` of every ring it showed, with the time it arrived, for 24 hours (at most 16); on iOS these are the alerts still in Notification Centre, plus any the person tapped or that arrived with the app in front, and a recognised one is removed from Notification Centre. When a profile is open, the client opens each kept note under the ring keys that profile gave, one per contact (the `rk` of §7.6 grants, held in the profile's sealed store, §10); a note that opens names its caller, shown inside that contact's conversation, never on the notification. Recognised notes are deleted from the phone; a note no key of this profile opens is left for another profile on the device and expires with the 24 hours. A kept note alone names nobody: without the profile's ring keys it is 36 random-looking bytes. Turning the device switch off deletes them with everything else.
 
 **Renewal and revocation.** `exp` is 7 days after sealing. While consent stands, `B` sends a fresh grant on an established 1:1 once the held one is past half its life, and after any change of the FCM token. Revoking one contact: `B` deletes its ring key, stops renewing, and sends `ring-revoke`; the FCM token stays. The contact's capability still reaches the phone until `exp` (7 days at most); on Android its note opens under no ring key and nothing is shown, on iOS the system shows the alert without asking the app, so there the revoked contact can still ring until `exp`. Turning the device switch off deletes the token at Google, so every capability ever issued under it stops at once, deletes every ring key and sends `ring-revoke` to every grantee. Removing a contact revokes its grant.
+
+### 7.7 Key attestation
+
+On request, proof that a contact's identity key is held in a hardware HEM: generated there and never exported. Optional and per contact; nothing on the answering side is automatic.
+
+**Question.** `A` sends, over the 1:1 ratchet, `attest-req { nonce, eph }` - `nonce` 32 random bytes, `eph` a fresh X25519 public key of `A`, both base64. Tracked for delivery (§7.3). `A` asks a contact at most once an hour and waits 24 h for the answer, then shows "no answer".
+
+**Answer.** `B`'s client shows the question to the person, saying what an answer discloses, and sends nothing until the person decides; a second question from the same contact within an hour is dropped without a word. On "allow":
+
+- an identity in a HEM: under the session's token for `keymgmt:use:<IK kid>`, `GET /api/system/config/attestation` for the device certificate and `POST /api/system/config/attestation` with `nonce`, `aud = "onchato-attest:v1"`, `kid` = the IK's KID and `pop_args.verifier_eph_pub = eph`; then `attest-res { ref, kind: "hem", jwt, crt? }` - `ref` the question's envelope `id`, `jwt` the device's token, `crt` the device certificate (base64 DER), left out when the device has none;
+- a software profile: `attest-res { ref, kind: "soft" }`.
+
+"Not now" sends nothing: a refusal, an ignored question and a lost one look the same to `A`. The answer is tracked for delivery.
+
+**Check.** `A` takes an answer only to its open question (`ref`) and checks it with nothing but the client:
+
+1. the token (firmware 1.3 attestation JWT): ES256 by the key in its header, the header `kid` = SHA-1 of that key, `iss`, `iat`/`exp`, `jti`, `aud` and `nonce` as sent;
+2. the proof of possession: `ss = X25519(eph_priv, IK_pub)`, `info = f("encedo-attest-pop:v1:ecdh") ‖ f(aud) ‖ f(IK_pub)`, `mac = HMAC-SHA256(HKDF-SHA256(ss, salt = nonce, info, 32), info ‖ f(nonce) ‖ f(eph))`, where `f(x) = u16be(len(x)) ‖ x`; it must equal `pop.mac`;
+3. the key: `key.type = CURVE25519`, `key.pubkey.primary` = the IK `A` holds for `B`, `key.kid` its KID, `key.properties.privatekey = true`;
+4. the device: `crt` carries the token's signing key and chains to the Encedo Root CA through the Encedo Custody CA for `device.assurance = "hard"` (PPA) or the Encedo EPA Custody CA for `"soft"` (EPA). The root and the two device CAs are compiled into the client and pinned by SHA-256 (`b28f4ee4…816e9c`, `1f1751e7…ec5c67`, `fa6b1688…5f5591e`); no other certificate is trusted as an issuer and nothing is fetched;
+5. `key.properties.derived = false`: the key was generated in the device.
+
+The outcome, kept per contact key in the identity's sealed store (§10): **hard** or **soft** when all five hold (a mark beside the contact); **imported** when only 5 fails; **EPA, not confirmed** when 1-3 hold, the assurance is `soft` and `crt` is absent or does not chain (an EPA's certificate is signed by its board certificate, which the client does not hold); **software** for `kind: "soft"`; **failed** otherwise. A new key of the contact has no outcome.
+
+**What a hardware answer discloses to `A`** - everything the device signs: the key id of the device certificate, which names the physical HEM and is the same for every identity kept in it; hardware, firmware and bootloader versions; the device policy; and how `B` signed in (method, the paired authenticator's key id, the Origin, the token's age). `B`'s prompt says so. No third party takes part: nothing is sent to attest.encedo.com, and a revoked device certificate is not detected.
 
 ---
 
@@ -673,6 +699,7 @@ base = ECDH(IK_priv, emp_pub)          // one identity-backend call per session,
 | groups left | `HKDF(base, salt = "encedo-chat-group-left-v1", info = idKey, L = 32)` → AES-256-GCM | group id and epoch of every group left (§8.3), capped at 256 |
 | preferences | `HKDF(base, salt = "encedo-chat-prefs-v1", info = idKey, L = 32)` → AES-256-GCM | notification mode, media auto-fetch (§7.5) |
 | network key | `HKDF(base, salt = "encedo-chat-netkey-v1", info = idKey, L = 32)` → AES-256-GCM | the identity's stable libp2p key, kept only in a network whose profile admits devices by list (`policy.access: "allowlist"`): its PeerId is what that network's nodes list. Elsewhere every session dials with a fresh key. Not exported (§10, profile export): it belongs to the device |
+| attest | `HKDF(base, salt = "encedo-chat-attest-v1", info = idKey, L = 32)` → AES-256-GCM | the outcomes of key attestation (§7.7) per contact key: level, time, and for a device answer the certificate key id, hardware and firmware versions and sign-in method. Exported with the profile |
 | ring | `HKDF(base, salt = "encedo-chat-ring-v1", info = idKey, L = 32)` → AES-256-GCM | the ring grants (§7.6): those this identity gave (contact, ring key, expiry, a hash of the token sealed for), those it holds (contact, capability, ring key, expiry), and the slot its ring keys occupy in the phone's device-bound list. Not exported: a grant belongs to the device it was made on |
 | outbox (terminal daemon) | `HKDF(base, salt = "encedo-chat-outbox-v1", info = idKey, L = 32)` → AES-256-GCM | the sender-side queue of §13 |
 
@@ -716,7 +743,7 @@ No custom primitive anywhere; the implementation composes library primitives.
 - **FS:** ephemeral `EK` on both sides; an `IK` compromise does not recover `SK`. Per-message FS from single-use `MK`.
 - **PCS:** classical from every DH step; post-quantum from every hybrid step (at most K = 4 steps or T = 30 min, counted in ratchet steps: a step needs a frame from the other side, which the `ack` of every `msg`, `file` and `edit` provides; a conversation of unacknowledged types alone does not step); a hard bound from the session lifetime (§7.3). None within a group epoch (§8.2).
 - **Hybrid:** `SK`, and every root key after a hybrid step, is confidential while either ECDLP or MLWE is hard; argued at the AKE level (§6.4).
-- **Deniability:** no signature in the protocol; every MAC key is shared by its verifier.
+- **Deniability:** no signature in the protocol; every MAC key is shared by its verifier. The one signed object is a key attestation (§7.7), sent only when the person allows it: `B`'s device signs that `B`'s identity key is in it and answered `A`'s nonce. It says nothing about any message, but `A` can show it to others.
 
 ### 11.3 Register of known weaknesses
 
@@ -738,6 +765,8 @@ Numbers are stable identifiers; the retired ones are listed in `RATIONALE.md`.
 **A discovery node**, and **any peer that dials one** (GossipSub announces a node's subscriptions to every connected peer; `--local-topics-only` limits that to the node's own clients' topics), sees which topics are active and their frame sizes and timing. The node sees a conversation as a pair of connections holding one topic, renewed daily on the next day's topic; per connection, how many topics it holds (the size of the contact list) - raised and blurred by the decoy subscriptions of §5.10 - and the rhythm of its Announces; on the direct plane, that a pair is negotiating (`rtc` is sealed, so not the addresses). The node cannot name anyone. What a node records is operational (`ARCHITECTURE.md`): a line per refusal, per topic joined or evicted with the full topic id, per connection with a truncated PeerId; aggregate counters; the real client address in the reverse proxy's log.
 
 **The STUN server** (the nodes themselves, §13) sees a client's address and negotiation timing on every direct attempt; direct is opt-in. **The file store** sees S11. **The operator** is also reached for the `/health` probe of up to three nodes, a re-fetch of `index.html` to notice a new bundle, the signed release manifest, and an explicit feedback form that keeps no address.
+
+**Key attestation** (§7.7), only when the person answering allows it: the asking contact learns which physical HEM holds the key (the same for every identity in it), its firmware and policy, and how the person signed in, under the device's signature. Nobody else takes part.
 
 **The ring** (§7.6), only for a phone whose owner turned it on: the ring broker sees a sealed capability it opens to an FCM token, the time, and the caller's address at the TLS edge - not who rings or who is rung, and it keeps nothing. Google sees that the installation received a push at that time, on both platforms; Apple sees it on iOS. The note is opaque to all three. A contact holding a grant learns nothing about the device. The ring keys on the phone say how many grants it accepts, not from whom.
 
@@ -823,7 +852,7 @@ node → client   0x11 DELIVER  u8 len ‖ from ‖ u8 len ‖ topic ‖ data
 | HKDF labels (decoy subscriptions, §5.10) | `onchato-decoy-v1`, `onchato-decoy-offset-v1`, `onchato-decoy-topic-v1` |
 | HKDF label (software-identity unlock slot, §4.5) | `onchato-soft-unlock-v1`, salt ∅; password due after 14 days |
 | Decoy subscriptions (§5.10) | `min(contacts, 8)`; random per-session MAC key; drop all on any refusal |
-| HKDF labels (local stores, §10) — these, the store index and the safety number keep the `encedo-chat-` prefix: they are salts of local derivations or a hash, never an identity-backend info, and renaming them would orphan every stored record or change every safety number | `encedo-chat-group-cache-v1`, `encedo-chat-pin-cache-v1`, `encedo-chat-contact-book-v2`, `encedo-chat-invites-v1`, `encedo-chat-waiting-v1`, `encedo-chat-ignored-v1`, `encedo-chat-seen-v1`, `encedo-chat-group-left-v1`, `encedo-chat-prefs-v1`, `encedo-chat-outbox-v1`, `encedo-chat-netkey-v1`, `encedo-chat-ring-v1`; storage names `onchato-store-names-v1`, group index `encedo-chat-store-index-v1` |
+| HKDF labels (local stores, §10) — these, the store index and the safety number keep the `encedo-chat-` prefix: they are salts of local derivations or a hash, never an identity-backend info, and renaming them would orphan every stored record or change every safety number | `encedo-chat-group-cache-v1`, `encedo-chat-pin-cache-v1`, `encedo-chat-contact-book-v2`, `encedo-chat-invites-v1`, `encedo-chat-waiting-v1`, `encedo-chat-ignored-v1`, `encedo-chat-seen-v1`, `encedo-chat-group-left-v1`, `encedo-chat-prefs-v1`, `encedo-chat-outbox-v1`, `encedo-chat-netkey-v1`, `encedo-chat-ring-v1`, `encedo-chat-attest-v1`; storage names `onchato-store-names-v1`, group index `encedo-chat-store-index-v1` |
 | EH-2 initiator tag (§6.1) | label `onchato-eh2-initiator-tag-v1` under the day's Announce key → `k_tag`; `initiator_tag = HMAC-SHA256(k_tag, IK_i_pub)`, 32 B; msg1 1260 B |
 | Hybrid ratchet cadence (§7.2) | a key every K = 4 own DH steps or T = 30 min; `pq_pub` 1184 B on every frame until answered; `pq_ct` 1088 B on every frame of the answering chain |
 | Safety number (§4.4.1) | label `encedo-chat-safety-v1`, 5200 SHA-512 iterations per half, 60 digits; QR prefix `onchato-sn1:` |
@@ -853,6 +882,7 @@ node → client   0x11 DELIVER  u8 len ‖ from ‖ u8 len ‖ topic ‖ data
 | Mention (§7.4) | name ≤ 48 characters; 4-byte key hint as 8 hex characters |
 | Album (§7.4) | `id` 16 hex; sender ≤ 10 files; receiver `2 ≤ n ≤ 32` |
 | Ratchet knock (§7.4) | sender locks 10 s; receiver ignores repeats within 5 s |
+| Key attestation (§7.7) | `aud` `onchato-attest:v1`; PoP input `encedo-attest-pop:v1:ecdh` (firmware); nonce and `eph` 32 B; one question per contact per hour, answer awaited 24 h; `jwt` ≤ 8192 chars, `crt` ≤ 4096 |
 | Ring (§7.6) | label `onchato-ring-cap-v1`, AAD `onchato-ring-note-v1`; capability 455 B (token ≤ 400 B), `exp` 7 days, renewed past half; note 36 B, ±120 s; one ring per contact per 120 s (caller and broker) |
 | Files (§7.5) | chunk 4 MiB default, 16 MiB max; file ≤ 128 MiB; a pick ≤ 10 files and 128 MiB together; store TTL ~5 min; voice note ≤ 120 s; auto-fetch opt-in, ≤ 2 MiB, 1:1 only; storage prefix `"ECF1" ‖ 0x01 ‖ 0x000000` |
 | Group scale | 3–5 typical, 8–10 max (not enforced); roster blob ≤ 10 members |
