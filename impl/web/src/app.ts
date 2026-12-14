@@ -4756,6 +4756,12 @@ $('scrim').addEventListener('click', () => {
   // BACK one window rather than sweeping the screen. Each window puts its own
   // things away through MODAL_EXIT, which is what keeps the camera from
   // staying on when the scanner is dismissed this way.
+  //
+  // Except the transfer window, for the reason it keeps Escape and Back (see
+  // ESC_SELF_OWNED): it is not a dialog to withdraw from. Stepped back from, it
+  // vanished while the bytes kept moving - no bar, no Przerwij, no way back to
+  // it (a stray tap on a phone, 2026-12-14). Its own buttons are the only exit.
+  if (modalStack[modalStack.length - 1] === 'xfer-modal') return
   if (modalStack.length) { backModal(); return }
   closeDrawer()
 })

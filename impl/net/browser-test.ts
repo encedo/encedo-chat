@@ -2118,6 +2118,22 @@ async function main() {
                 && /czekam|waiting/.test(document.getElementById('xfer-left').textContent || '')`, 15_000)
       step('the sender waits for consent rather than pushing bytes')
 
+      // A stray tap beside the window, with real input (a synthetic click on
+      // the scrim is not what a finger does). Stepping back from the transfer
+      // window hid it while the transfer went on - no bar, no way to stop it.
+      {
+        const at = await A.eval<{ x: number; y: number; hit: string }>(`
+          const x = 6, y = Math.round(innerHeight / 2);
+          return { x, y, hit: document.elementFromPoint(x, y)?.id || '' }`)
+        if (at.hit !== 'scrim') throw new Error(`nothing but the scrim may sit beside the transfer window, found "${at.hit}"`)
+        await A.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 }, true)
+        await A.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 }, true)
+        await sleep(300)
+        const still = await A.eval<boolean>(`return document.getElementById('xfer-modal').classList.contains('open')`)
+        if (!still) throw new Error('a tap on the backdrop closed the transfer window while the transfer went on')
+      }
+      step('a tap beside the transfer window leaves it open')
+
       await B.waitFor('the receiver is asked first',
         `return document.getElementById('xfer-modal').classList.contains('open')
                 && /proba\.bin/.test(document.getElementById('xfer-file').textContent || '')`, 20_000)
