@@ -18,6 +18,13 @@ export interface RoomDataPlane {
 
 export interface WebRTCPlane {
   onPeer(peer: string): void // call when a peer joins the room (presence 'join')
+  /**
+   * The peer we hold a link for shows life again after a silence (presence
+   * 'join' or 'active'). If the channel we had with it died meanwhile, the
+   * offering side negotiates a new one - a phone that slept through the
+   * offerer's three attempts would otherwise never get a channel back.
+   */
+  onPeerBack(peer: string): void
   onSignal(from: string, env: { to: string; sig: Signal }): void // route a t:'rtc' envelope
   /** Content stopped being confirmed: hand it back to the relay and stay there. */
   demote(): void
@@ -38,6 +45,13 @@ export interface WebRTCPlaneOpts {
   onControl?: (bytes: Uint8Array) => void
   /** Override the negotiation deadline (tests; production waits the full 10 s). */
   attemptMs?: number
+  /** The proven channel went away (closed, failed, or replaced). A file
+   *  transfer riding it is over that instant, not after its stall timer. */
+  onDown?: () => void
+  /** Pause before negotiating again after a channel died (tests shorten it). */
+  redialMs?: number
+  /** At most one new round of attempts per this long (tests shorten it). */
+  roundGapMs?: number
   /** Build the link. Only tests replace it — `RTCPeerConnection` is browser-only. */
   makeLink?: typeof webrtcLink
   /** STUN servers for the attempt — derived from the node list by the caller
@@ -70,6 +84,34 @@ export function attachWebRTC(room: RoomDataPlane, self: string, opts: WebRTCPlan
   const stopAttemptTimer = () => { clearTimeout(attemptTimer); attemptTimer = null }
 
   /**
+   * A channel that proved itself and then died gets negotiated again. Before,
+   * only a NEW PeerId did that - but a peer that merely lost the channel (a
+   * phone that slept, a Wi-Fi hop) comes back under the same PeerId and the
+   * same ratchet, so nothing ever kicked the plane: every transfer after it
+   * was refused or offered into a dead channel until somebody signed in again
+   * (2026-12-14). Only a channel that once WORKED earns this: a pair that never
+   * got one (hard NAT) keeps its three attempts and the relay, as before.
+   */
+  const REDIAL_MS = opts.redialMs ?? 1_500
+  const ROUND_GAP_MS = opts.roundGapMs ?? 30_000
+  let wasUp = false
+  let lastRound = -Infinity
+  let redialTimer: any = null
+  const stopRedial = () => { clearTimeout(redialTimer); redialTimer = null }
+  /** Did the current link already take an offer? A second one is a new negotiation. */
+  let offered = false
+  const newRound = (peer: string, why: string) => {
+    if (demoted || linkPeer !== peer || link?.ready || !(self < peer)) return
+    if (attemptTimer) return // a round is running
+    const t = Date.now()
+    if (t - lastRound < ROUND_GAP_MS) return
+    lastRound = t
+    attempt = 0
+    opts.onState?.(`channel lost - negotiating again (${why})`)
+    connect(peer)
+  }
+
+  /**
    * Point the plane at `peer`, replacing a link built for a PeerId that is gone.
    *
    * The replacement is the point. A link is bound to the PeerId it was created
@@ -83,6 +125,9 @@ export function attachWebRTC(room: RoomDataPlane, self: string, opts: WebRTCPlan
     if (peer === self) return
     if (link && linkPeer === peer) return
     attempt = 0
+    wasUp = false
+    lastRound = -Infinity
+    stopRedial()
     if (link) {
       opts.onState?.(`rebind ${linkPeer?.slice(0, 12)}... -> ${peer.slice(0, 12)}...`)
       try { link.close() } catch {}
@@ -99,16 +144,30 @@ export function attachWebRTC(room: RoomDataPlane, self: string, opts: WebRTCPlan
   const connect = (peer: string) => {
     stopAttemptTimer()
     attempt++
-    try { link?.close() } catch {}
-    link = (opts.makeLink ?? webrtcLink)({
+    // Detached BEFORE it is closed: its own onClose must not mistake itself for
+    // the current channel and take the new one down with it.
+    const old = link
+    link = null
+    offered = false
+    try { old?.close() } catch {}
+    // A WORKING channel replaced (a re-offer from the peer, a rebind) is a
+    // channel gone, said the same way as one that died on its own.
+    if (old?.ready) {
+      room.setContentSend(null)
+      opts.onState?.('conn=closed')
+      opts.onDown?.()
+    }
+    const l: WebRTCLink = (opts.makeLink ?? webrtcLink)({
       initiator: self < peer, // deterministic: lower PeerId offers
       iceServers: opts.iceServers,
       sendSignal: (sig) => room.sendSignal(peer, sig),
       onData: (bytes) => room.injectContent(bytes, peer),
       onControl: (bytes) => opts.onControl?.(bytes),
       onOpen: () => { // the ping/pong came back: this channel really carries
+        if (link !== l) return
         stopAttemptTimer()
-        if (!demoted && linkPeer === peer) room.setContentSend((sealed) => link!.send(sealed))
+        wasUp = true
+        if (!demoted && linkPeer === peer) room.setContentSend((sealed) => l.send(sealed))
       },
       onClose: () => {
         // Tell the UI, not just the room. The badge is a security indicator —
@@ -117,16 +176,24 @@ export function attachWebRTC(room: RoomDataPlane, self: string, opts: WebRTCPlan
         // is stating something false about who can see what. Reported from a
         // phone that left Wi-Fi: messages kept flowing over the relay while the
         // badge insisted the content was going direct.
-        if (linkPeer !== peer) return
+        if (link !== l || linkPeer !== peer) return
         room.setContentSend(null) // fall back to GossipSub
         opts.onState?.('conn=closed')
+        opts.onDown?.()
+        // The offering side tries again after a breath; the answering side
+        // waits for that offer (onSignal), as it always has.
+        stopRedial()
+        redialTimer = setTimeout(() => { redialTimer = null; newRound(peer, 'closed') }, REDIAL_MS)
+        ;(redialTimer as any).unref?.()
       },
       onState: opts.onState,
     })
+    link = l
     // Only the offering side can restart a negotiation; the answering side has
     // nothing to re-send and would only fight the retry.
     if (!(self < peer) || attempt >= MAX_ATTEMPTS) return
     attemptTimer = setTimeout(() => {
+      attemptTimer = null
       if (demoted || linkPeer !== peer || link?.ready) return
       opts.onState?.(`no channel after ${ATTEMPT_MS} ms — offering again (attempt ${attempt + 1}/${MAX_ATTEMPTS})`)
       connect(peer)
@@ -136,6 +203,10 @@ export function attachWebRTC(room: RoomDataPlane, self: string, opts: WebRTCPlan
 
   return {
     onPeer,
+    onPeerBack(peer) {
+      if (peer !== linkPeer || !wasUp) return
+      newRound(peer, 'peer back')
+    },
     direct() {
       // Demoted counts as no channel: content already went back to the relay,
       // and a transfer must not be the one thing still trusting a link that
@@ -161,8 +232,19 @@ export function attachWebRTC(room: RoomDataPlane, self: string, opts: WebRTCPlan
         return
       }
       if (linkPeer !== from) onPeer(from) // first signal, or the peer came back under a new PeerId
+      // A second offer is a NEW negotiation - the offerer built a new
+      // connection for it (a retry, or a channel that died). Fed to the old
+      // one it is a renegotiation against a fingerprint that no longer exists
+      // and goes nowhere; it gets a fresh connection instead.
+      if (env.sig.kind === 'offer') {
+        if (offered) {
+          opts.onState?.('a new offer - answering on a new connection')
+          connect(from)
+        }
+        offered = true
+      }
       void link?.handleSignal(env.sig)
     },
-    stop() { stopAttemptTimer(); try { link?.close() } catch {} ; link = null; linkPeer = null; room.setContentSend(null) },
+    stop() { stopAttemptTimer(); stopRedial(); const l = link; link = null; linkPeer = null; try { l?.close() } catch {} ; room.setContentSend(null) },
   }
 }

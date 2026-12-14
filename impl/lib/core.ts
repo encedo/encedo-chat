@@ -1535,7 +1535,13 @@ async function openRoom(
     onTyping: opts.onTyping,
     // The plane is kicked from onSecurity (see above), not on presence 'join':
     // WebRTC signaling needs a live session, which a join does not imply.
-    onPresence: opts.onPresence,
+    // A peer coming back from a silence DOES matter to it, though: the channel
+    // may have died while the peer was away (a sleeping phone), and the session
+    // that survives it never says 'established' again.
+    onPresence: (p, ev) => {
+      if (ev === 'join' || ev === 'active') plane?.onPeerBack(p)
+      opts.onPresence?.(p, ev)
+    },
     onReaction: opts.onReaction,
     onEdit: opts.onEdit,
     onKnock: opts.onKnock,
@@ -1575,6 +1581,7 @@ async function openRoom(
     makeLink: opts.makeLink,
     onState: (st) => { log(`webrtc: ${st}`); opts.onWebrtcState?.(st) },
     onControl: (b) => xfer.onFrame(b),
+    onDown: () => xfer.down(),
   })
   else if (opts.webrtc) log('WebRTC unavailable in this webview — content stays on the relay')
   // The session exists even without a plane: it then answers 'no-channel' to

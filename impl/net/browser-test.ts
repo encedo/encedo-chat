@@ -2216,6 +2216,75 @@ async function main() {
       step('both sides are free for the next one')
     }
 
+    // A phone slept in the middle of a send (2026-12-14): the transfer died,
+    // and no later one ever reached the other side until somebody signed in
+    // again - the channel was never negotiated back (same PeerId, same
+    // ratchet: nothing kicked the plane), and the receiver sat on the dead
+    // transfer for a minute, refusing the retry as busy.
+    //
+    // The channel is closed for real, from inside the page: every send goes
+    // through RTCDataChannel.prototype.send, so wrapping it reaches the live
+    // channel without a hook in the app. After a few chunks the wrapper closes
+    // it - the far end sees a genuine close, as it would from a dead peer.
+    scenario('a direct channel that dies mid-transfer comes back, and the next transfer goes')
+    if (!direct) {
+      step('SKIPPED: no direct channel')
+    } else {
+      const pick = (name: string, bytes: number) => A.eval(`
+        document.getElementById('btn-attach').click();
+        document.getElementById('xfer-menu').querySelectorAll('button')[1].click();
+        const input = document.getElementById('file-input');
+        const body = new Uint8Array(${bytes});
+        for (let i = 0; i < body.length; i++) body[i] = (i * 7) & 255;
+        const dt = new DataTransfer();
+        dt.items.add(new File([body], ${JSON.stringify(name)}, { type: 'application/octet-stream' }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change'));
+        document.getElementById('send').click();
+        return 1;`)
+      await A.eval(`
+        const P = RTCDataChannel.prototype, send = P.send;
+        let chunks = 0;
+        window.__ecKill = true;
+        P.send = function (d) {
+          const r = send.call(this, d);
+          if (window.__ecKill && d && d.byteLength > 1024 && ++chunks === 4) {
+            window.__ecKill = false;
+            setTimeout(() => this.close(), 0);
+          }
+          return r;
+        };
+        return 1;`)
+      await pick('przerwany.bin', 8 * 1024 * 1024)
+      await B.waitFor('B is asked about the first file',
+        `return document.getElementById('xfer-modal').classList.contains('open')
+                && /przerwany\\.bin/.test(document.getElementById('xfer-file').textContent || '')`, 20_000)
+      await B.eval(`document.getElementById('xfer-yes').click(); return 1`)
+      // Both ends must hear it at once: the receiver's old stall timer was a
+      // whole minute, which is where the "it stopped reacting" came from.
+      const DEAD = `return document.getElementById('xfer-modal').classList.contains('open')
+                     && /przerwany|stopped/i.test(document.getElementById('xfer-title').textContent || '')`
+      await A.waitFor('the sender says the transfer broke', DEAD, 15_000)
+      await B.waitFor('the receiver says so too, without waiting out a stall', DEAD, 15_000)
+      step('the channel died mid-file and both ends said so at once')
+      await A.eval(`document.getElementById('xfer-no').click(); return 1`)
+      await B.eval(`document.getElementById('xfer-no').click(); return 1`)
+
+      await A.waitFor('the direct channel is back (A)', DIRECT, 60_000)
+      await B.waitFor('the direct channel is back (B)', DIRECT, 60_000)
+      step('the direct channel was negotiated again, same PeerIds, no sign-in')
+
+      await pick('ponownie.bin', 256 * 1024)
+      await B.waitFor('B is asked about the retry',
+        `return document.getElementById('xfer-modal').classList.contains('open')
+                && /ponownie\\.bin/.test(document.getElementById('xfer-file').textContent || '')`, 20_000)
+      await B.eval(`document.getElementById('xfer-yes').click(); return 1`)
+      await B.waitFor('the retry arrived', `
+        return [...document.querySelectorAll('.mrow')].some(e => /ponownie\\.bin/.test(e.textContent || ''))
+               && !document.getElementById('xfer-modal').classList.contains('open')`, 30_000)
+      step('the next transfer reached the other side and arrived')
+    }
+
     // ---- the scenarios that come from real manual testing --------------------
 
     scenario('one side reloads mid-conversation')

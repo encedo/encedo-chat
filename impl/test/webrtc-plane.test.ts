@@ -30,6 +30,8 @@ function fakeLink() {
       close: () => { l.closed = true },
       /** Pretend the ping/pong round trip came back. */
       open: () => { l.ready = true; o.onOpen?.() },
+      /** The channel dies the way the real link reports it: not ready, then onClose. */
+      die: () => { l.ready = false; o.onClose?.() },
     }
     links.push(l)
     return l as any
@@ -50,6 +52,11 @@ function room() {
 }
 
 const tick = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** Wait on a condition, not on a wall-clock guess (CLAUDE.md: order needs a margin). */
+async function until(cond: () => boolean, ms = 5_000) {
+  const deadline = Date.now() + ms
+  while (!cond() && Date.now() < deadline) await tick(5)
+}
 
 test('a peer that comes back under a new PeerId gets a new link', async () => {
   // The failure this pins: the plane kept its first link forever, so after the
@@ -209,5 +216,96 @@ test('control frames off the channel reach the caller, content does not', async 
   links[0].opts.onControl(new Uint8Array([0x00, 0x04, 1, 2, 3, 4]))
   assert.equal(seen.length, 1)
   assert.equal(seen[0][1], 0x04)
+  plane.stop()
+})
+
+// ---- a channel that worked and died (a phone that slept, 2026-12-14) -------
+
+test('a channel that worked and died is negotiated again by the offering side', async () => {
+  // Before: only a NEW PeerId rebuilt the link. A phone that slept came back
+  // under the same PeerId and the same ratchet, so nothing ever kicked the
+  // plane and every later transfer went nowhere until a new sign-in.
+  const { links, makeLink } = fakeLink()
+  const r = room()
+  let downs = 0
+  const plane = attachWebRTC(r as any, 'peer-a', { makeLink, attemptMs: 10_000, redialMs: 10, onDown: () => downs++ })
+  plane.onPeer('peer-z')
+  links[0].open()
+  links[0].die()
+  assert.equal(downs, 1, 'a transfer riding it hears at once')
+  assert.equal(r.contentSend, null)
+  await until(() => links.length === 2)
+  assert.equal(links.length, 2, 'a new negotiation, same PeerId')
+  links[1].open()
+  assert.ok(plane.direct(), 'and the new channel carries transfers again')
+  plane.stop()
+})
+
+test('the answering side does not redial a dead channel - it waits for the offer', async () => {
+  const { links, makeLink } = fakeLink()
+  const plane = attachWebRTC(room() as any, 'peer-z', { makeLink, attemptMs: 10_000, redialMs: 10 })
+  plane.onPeer('peer-a')
+  links[0].open()
+  links[0].die()
+  await tick(60)
+  assert.equal(links.length, 1)
+  plane.stop()
+})
+
+test('a second offer gets a fresh connection on the answering side', async () => {
+  // Fed to the old connection it is a renegotiation against a fingerprint
+  // that is gone, and no channel ever opens.
+  const { links, makeLink } = fakeLink()
+  const r = room()
+  let downs = 0
+  const plane = attachWebRTC(r as any, 'peer-z', { makeLink, onDown: () => downs++ })
+  plane.onSignal('peer-a', { to: 'peer-z', sig: { kind: 'offer', sdp: 'one' } as any })
+  assert.equal(links.length, 1)
+  links[0].open()
+  plane.onSignal('peer-a', { to: 'peer-z', sig: { kind: 'ice', candidate: {} } as any })
+  assert.equal(links.length, 1, 'ICE is not an offer')
+  plane.onSignal('peer-a', { to: 'peer-z', sig: { kind: 'offer', sdp: 'two' } as any })
+  assert.equal(links.length, 2, 'a new connection for the new offer')
+  assert.equal(links[0].closed, true)
+  assert.equal(links[1].signals[0]?.sdp, 'two', 'and the offer went to it')
+  assert.equal(downs, 1, 'the working channel it replaced counts as gone')
+  assert.equal(r.contentSend, null)
+  links[0].opts.onClose() // the old one's late close is not the new one's
+  assert.equal(downs, 1)
+  plane.stop()
+})
+
+test('a pair that never got a channel does not loop; one that had one gets a round when the peer is back', async () => {
+  const { links, makeLink } = fakeLink()
+  const plane = attachWebRTC(room() as any, 'peer-a', { makeLink, attemptMs: 20, redialMs: 10, roundGapMs: 0 })
+  plane.onPeer('peer-z')
+  await until(() => links.length === 3)
+  await tick(80)
+  assert.equal(links.length, 3, 'three attempts, then the relay')
+  plane.onPeerBack('peer-z')
+  await tick(30)
+  assert.equal(links.length, 3, 'never worked (hard NAT): no new round on presence')
+
+  const b = fakeLink()
+  const p2 = attachWebRTC(room() as any, 'peer-a', { makeLink: b.makeLink, attemptMs: 20, redialMs: 10_000, roundGapMs: 0 })
+  p2.onPeer('peer-z')
+  b.links[0].open()
+  b.links[0].die()                  // died while the phone slept...
+  p2.onPeerBack('peer-z')           // ...and the phone announces again
+  assert.equal(b.links.length, 2, 'a new round at once')
+  p2.stop()
+  plane.stop()
+})
+
+test('a demoted plane does not come back by itself', async () => {
+  const { links, makeLink } = fakeLink()
+  const plane = attachWebRTC(room() as any, 'peer-a', { makeLink, attemptMs: 10_000, redialMs: 10, roundGapMs: 0 })
+  plane.onPeer('peer-z')
+  links[0].open()
+  plane.demote()
+  links[0].die()
+  plane.onPeerBack('peer-z')
+  await tick(40)
+  assert.equal(links.length, 1, 'a channel that dropped content stays retired for this peer instance')
   plane.stop()
 })

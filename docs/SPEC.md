@@ -496,7 +496,7 @@ One further type is reserved: `ik-rotate { newPub, effectiveFrom }` (identity-ke
 
 **Knock** — an empty envelope between two contacts, sealed by the ratchet: "I am here, are you?". Not the inbox knock of §5.8. Not tracked for delivery, not re-sent, not acknowledged. Rate-limited: the sender's control locks for 10 s; a receiver ignores a second knock from the same peer within 5 s. 1:1 only. A knock reaches only a peer in the room; a peer that is not is rung instead, when it allowed that (§7.6).
 
-**Signalling** — `rtc = { to, sig }` carries one WebRTC offer, answer or ICE candidate, sealed by the ratchet and addressed by `to`; a signal for another peer on the topic is reported, not acted on. The offering side (the lower PeerId) makes three attempts in total, the offer and two re-offers each after 10 s without a proven channel, then stays on the node. 1:1 only.
+**Signalling** — `rtc = { to, sig }` carries one WebRTC offer, answer or ICE candidate, sealed by the ratchet and addressed by `to`; a signal for another peer on the topic is reported, not acted on. The offering side (the lower PeerId) makes three attempts in total, the offer and two re-offers each after 10 s without a proven channel, then stays on the node. A channel that proved itself and then closed, with the same PeerId on the other end, gets a new round of three attempts from the offering side 1.5 s after the close, and again when that peer's presence reports it back (`join` or `active`), at most one round per 30 s; a pair that never had a proven channel, and a demoted one, get none. Every offer is answered on a new connection, never as a renegotiation of the old one. 1:1 only.
 
 ### 7.5 Files
 
@@ -814,7 +814,7 @@ A file may travel on the DataChannel as its own frames, with no store involved, 
 
 Frames share the channel's control prefix `0x00` (content frames begin at `0x10`), followed by a subtype and a `u32be` transfer id: `0x01` offer, `0x02` accept, `0x03` reject, `0x04` chunk, `0x05` receipt, `0x06` cancel, `0x07` done; `0x50`/`0x4f` remain the liveness ping and pong. The offer carries JSON `{ name, size, mime, chunk, chunks, body? }` (the transfer id is the frame's `u32be` field) (`body` an optional caption; the encoded offer ≤ 4 096 bytes — the sender clamps `name` to 200 and `mime` to 100 code units, measures, and refuses past the ceiling; a receiver refuses a frame past the ceiling, and `size = 0`); a receiver that computes a different geometry from `size` answers `reject`. A chunk frame is exactly 65 536 bytes: `0x04 ‖ id ‖ u32be(index) ‖ bytes` with 65 526 bytes of body, in order. A receipt is `0x05 ‖ id ‖ u32be(last index received)`, one every `max(1, ceil(chunks/100))` chunks; the final chunk is confirmed by `done`.
 
-The channel is reliable and ordered; there is no retransmission, window or gap repair, and a chunk out of order fails the transfer. The receiver is asked before any byte moves; an offer unanswered for 30 s is withdrawn by the sender with `cancel`; silence mid-transfer for 60 s fails it; either side may cancel. 512 MiB ceiling; one transfer at a time per conversation.
+The channel is reliable and ordered; there is no retransmission, window or gap repair, and a chunk out of order fails the transfer. The receiver is asked before any byte moves; an offer unanswered for 30 s is withdrawn by the sender with `cancel`; silence mid-transfer for 60 s fails it, and the channel closing (or being replaced by a new negotiation) fails it at once on that side; either side may cancel. 512 MiB ceiling; one transfer at a time per conversation.
 
 ### 13.2 `/onchato/pick/1` — the light client's stream
 
@@ -875,7 +875,7 @@ node → client   0x11 DELIVER  u8 len ‖ from ‖ u8 len ‖ topic ‖ data
 | Skipped keys | 1:1: gap bound 1000, 5 chains, 24 h; group: gap bound 2000 per sender chain, 24 h |
 | Session lifetime (§7.3) | 4–8 h randomised, then a forced re-handshake (lower PeerId initiates); replaced ratchet kept 60 s |
 | Delivery backoff (§7.3) | 1.5 s, 4 s, 8 s, 15 s, 15 s; budget 60 s + 8 s grace; first two re-sends unconditional; 50 parked + 50 re-sendable per room |
-| WebRTC (§7.3, §7.4) | ping/pong `0x00 0x50` / `0x00 0x4f`, 4 probes × 700 ms; 3 offer attempts 10 s apart; channel label `onchato` |
+| WebRTC (§7.3, §7.4) | ping/pong `0x00 0x50` / `0x00 0x4f`, 4 probes × 700 ms; 3 offer attempts 10 s apart; a lost proven channel: a new round 1.5 s after the close or on the peer's return, at most one per 30 s; channel label `onchato` |
 | Typing and away (§7.4) | `stop` after ~4 s idle; `away` after ~60 s |
 | Edit (§7.4) | 15 min from the message; +5 min tolerance for a future-stamped message |
 | Reply (§7.4) | 160 code points sent (+ U+2026 when clamped), ≤ 400 UTF-16 code units accepted; 4-byte author hint |

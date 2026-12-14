@@ -84,6 +84,13 @@ export interface XferSession {
   busy(): boolean
   /** The offer waiting for an answer, for a UI that repaints after a reload. */
   pending(): Offer | null
+  /**
+   * The channel went away. Whatever was moving is over NOW, on both ends: the
+   * receiver used to sit on a dead transfer for `STALL_MS` and turn every new
+   * offer away as busy, which looked like an app that stopped listening
+   * (a phone that slept mid-send, 2026-12-14).
+   */
+  down(): void
   stop(): void
 }
 
@@ -230,6 +237,12 @@ export function createXferSession(host: XferHost, onEvent: (e: XferEv) => void):
           onEvent({ t: 'received', id, name, mime, blob, ...(body ? { body } : {}) })
         }
       }
+    },
+    down() {
+      const dir = send ? 'out' : recv ? 'in' : null
+      if (!dir) return
+      clear()
+      onEvent({ t: 'failed', dir, why: 'channel' })
     },
     stop() { clearInterval(timer); clear() },
   }

@@ -5023,6 +5023,13 @@ function onXferEvent(room: Room, e: any) {
         'too-big': tr('za duży'), empty: tr('pusty'),
         'out-of-order': tr('uszkodzony w drodze'), 'bad-frame': tr('uszkodzony w drodze'),
       }
+      // A second offer refused because one is already moving is about THAT
+      // offer. Closing the window here closed the transfer that is running,
+      // and with it the only way to watch or stop it.
+      if (e.why === 'busy' && e.dir === 'in' && xfer) {
+        record(room, { t: 'sys', text: tr('Transfer: druga oferta odrzucona - trwa poprzedni transfer') })
+        return
+      }
       const name = xfer?.name ?? ''
       record(room, { t: 'sys', text: tr('Transfer: {name} — {why}', { name, why: why[e.why] ?? e.why }) })
       // A dead channel is the one failure that must be LOUD: content has gone
@@ -5030,7 +5037,7 @@ function onXferEvent(room: Room, e: any) {
       // path is right there — but nothing may continue over it by itself.
       if (e.why === 'channel') {
         $('xfer-title').textContent = tr('Transfer przerwany')
-        $('xfer-note').textContent = tr('Kanał bezpośredni przestał działać. Plik nie doszedł — wyślij go przez czat.')
+        $('xfer-note').textContent = tr('Kanał bezpośredni przestał działać i plik nie doszedł. Kanał zestawi się sam, gdy obie strony będą w rozmowie - wtedy spróbuj jeszcze raz albo wyślij plik przez czat.')
         $('xfer-left').textContent = ''; $('xfer-right').textContent = ''
         xferButtons(null, tr('Zamknij'))
         xferOpen()

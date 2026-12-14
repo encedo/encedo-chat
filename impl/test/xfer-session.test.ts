@@ -48,7 +48,7 @@ function pair(opts: { drops?: boolean } = {}) {
       await new Promise((r) => setTimeout(r, 0))
     }
   }
-  return { A, B, evs, flush, cut: () => { live = false }, stop: () => { A.stop(); B.stop() } }
+  return { A, B, evs, flush, cut: () => { live = false }, heal: () => { live = true }, stop: () => { A.stop(); B.stop() } }
 }
 
 test('a file crosses, and arrives as the same bytes', async () => {
@@ -264,4 +264,50 @@ test('a frame past the offer ceiling is refused on the way in, and refused as a 
   const r = A.offer(fakeFile(10, 'n'.repeat(200)), 'x'.repeat(MAX_OFFER_BODY - 100))
   assert.equal(r, 'offer-too-big')
   assert.equal(A.busy(), false, 'nothing was offered')
+})
+
+// ---- a channel that dies under a transfer ---------------------------------
+
+test('a channel gone mid-file ends the transfer on both ends at once, and the next one is heard', async () => {
+  // A phone slept mid-send (2026-12-14). The receiver sat on the dead
+  // transfer for STALL_MS and refused the retry as busy, so the person saw an
+  // app that no longer reacted. The plane now says the channel went away
+  // (`down`), and that ends it there and then.
+  const { A, B, evs, flush, cut, heal, stop } = pair()
+  A.offer(fakeFile(CHUNK * 60)); await flush()
+  B.accept()
+  cut()
+  A.down(); B.down()
+  assert.deepEqual(evs.a.at(-1), { t: 'failed', dir: 'out', why: 'channel' })
+  assert.deepEqual(evs.b.at(-1), { t: 'failed', dir: 'in', why: 'channel' })
+  assert.equal(A.busy(), false)
+  assert.equal(B.busy(), false, 'the receiver is free the moment the channel is gone')
+
+  heal() // the channel came back
+  assert.equal(A.offer(fakeFile(CHUNK)), 'ok')
+  await flush()
+  assert.equal((evs.b.at(-1) as any).t, 'offer', 'the retry reaches the person, not a busy refusal')
+  stop()
+})
+
+test('without the channel going down, a retry meets a busy receiver (what down() exists for)', async () => {
+  // The negative of the test above: the receiver still holds the dead
+  // transfer, so a new offer is turned away.
+  const { A, B, evs, flush, stop } = pair()
+  A.offer(fakeFile(CHUNK * 60)); await flush()
+  B.accept()
+  A.down() // only the sender hears the channel went; the receiver is told nothing
+  const before = evs.b.length
+  assert.equal(A.offer(fakeFile(CHUNK)), 'ok')
+  await flush()
+  assert.ok(evs.b.slice(before).some((e) => e.t === 'failed' && (e as any).why === 'busy'), 'a receiver still holding a transfer refuses as busy')
+  stop()
+})
+
+test('down() with nothing moving says nothing', () => {
+  const evs: XferEv[] = []
+  const s = createXferSession({ direct: () => null }, (e) => evs.push(e))
+  s.down()
+  assert.equal(evs.length, 0)
+  s.stop()
 })
