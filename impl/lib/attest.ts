@@ -108,11 +108,14 @@ const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.e
 /**
  * A checks an answer to its question about `contactPub`. Never throws: anything
  * that does not prove the claim is `failed` with the check that said so.
- * `cas` / `rootSha256` are for tests (a test PKI); the app uses the compiled-in ones.
+ * `cas` / `rootSha256` / `deviceCaSha256` are for tests (a test PKI); the app
+ * uses the compiled-in ones. The device certificate must be issued by one of
+ * the two device CAs (Custody, EPA Custody) - the SDK checks that by the
+ * SHA-256 of the issuer, the CN check below then pairs it with the assurance.
  */
 export async function checkAnswer(
   ans: AttestAnswer, ask: AttestAsk, contactPub: string,
-  opts: { now?: number; cas?: string[]; rootSha256?: string } = {},
+  opts: { now?: number; cas?: string[]; rootSha256?: string; deviceCaSha256?: string[] } = {},
 ): Promise<AttestResult> {
   const at = opts.now ?? Date.now()
   const out = (level: AttestLevel, extra: Partial<AttestResult> = {}): AttestResult => ({ level, at, pub: contactPub, ...extra })
@@ -138,6 +141,7 @@ export async function checkAnswer(
     try {
       chain = await new Attest().verifyDevice(r.point, ans.crt, {
         cas: opts.cas ?? Object.values(ENCEDO_CAS), rootSha256: opts.rootSha256 ?? ENCEDO_CA_SHA256.root,
+        deviceCaSha256: opts.deviceCaSha256 ?? [ENCEDO_CA_SHA256.custody, ENCEDO_CA_SHA256.epaCustody],
       })
     } catch { chain = { ok: false, chain: [], reason: 'certificate' } }
   }

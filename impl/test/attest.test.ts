@@ -26,7 +26,6 @@ const subtle = wc.subtle
 const PKI = JSON.parse(readFileSync(new URL('./fixtures/attest-pki/pki.json', import.meta.url), 'utf8'))
 /** The app's pool shape: root + the two device CAs; the signer branch is not in it. */
 const POOL = [PKI.cas.root, PKI.cas.custody, PKI.cas.epa]
-const TEST = { cas: POOL, rootSha256: PKI.rootSha256 }
 
 const te = new TextEncoder()
 const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url')
@@ -34,6 +33,10 @@ const hex = (b: Uint8Array) => Buffer.from(b).toString('hex')
 const cat = (...p: Uint8Array[]) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length } return o }
 const canon = (b: Uint8Array) => cat(new Uint8Array([b.length >> 8, b.length & 0xff]), b)
 const pemDer = (p: string) => new Uint8Array(Buffer.from(p.replace(/-----[^-]+-----|\s/g, ''), 'base64'))
+const derSha = async (pem: string) => Buffer.from(await subtle.digest('SHA-256', pemDer(pem))).toString('hex')
+/** The device CAs of the test PKI, by the SHA-256 of their DER (what the SDK pins). */
+const DEVICE_CAS = [await derSha(PKI.cas.custody), await derSha(PKI.cas.epa)]
+const TEST = { cas: POOL, rootSha256: PKI.rootSha256, deviceCaSha256: DEVICE_CAS }
 
 /** B's identity key: an X25519 pair, as the HEM holds it. */
 async function identity() {
@@ -166,7 +169,7 @@ test('what does not prove the claim is failed, each for its own reason', async (
     ['claims soft, certificate from the PPA CA', async (ask) => ({ kind: 'hem', jwt: await deviceAnswer(ask, id, { assurance: 'soft' }), crt: PKI.certs.custody }), 'failed'],
     ['a certificate of the signer branch (not in the pool)', async (ask) => ({ kind: 'hem', jwt: await deviceAnswer(ask, id), crt: PKI.certs.signer }), 'failed'],
     ['a certificate of the signer branch (in the pool)', async (ask) => ({ kind: 'hem', jwt: await deviceAnswer(ask, id), crt: PKI.certs.signer }), 'failed',
-      { cas: [...POOL, PKI.cas.signer], rootSha256: PKI.rootSha256 }],
+      { cas: [...POOL, PKI.cas.signer], rootSha256: PKI.rootSha256, deviceCaSha256: DEVICE_CAS }],
     ['a device certificate issued by the root itself', async (ask) => ({ kind: 'hem', jwt: await deviceAnswer(ask, id), crt: PKI.certs.root }), 'failed'],
     ['hard with no certificate at all', async (ask) => ({ kind: 'hem', jwt: await deviceAnswer(ask, id) }), 'failed'],
     ['a token that is not one', async () => ({ kind: 'hem', jwt: 'a.b.c' }), 'failed'],
@@ -235,3 +238,13 @@ test('the results are sealed per identity and a foreign record is not read', asy
 })
 
 void hex
+
+test('a device certificate from a CA outside the device CAs is refused (chain:not_device)', async () => {
+  const id = await identity()
+  const ask = await makeAsk(id.pubB64)
+  // The EPA CA chains to the root and is in the pool, but not among the device CAs.
+  const r = await checkAnswer({ kind: 'hem', jwt: await deviceAnswer(ask, id, { assurance: 'soft' }), crt: PKI.certs.epa }, ask, id.pubB64,
+    { ...TEST, deviceCaSha256: [DEVICE_CAS[0]] })
+  assert.equal(r.level, 'failed')
+  assert.equal(r.why, 'chain:not_device')
+})
