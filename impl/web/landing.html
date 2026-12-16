@@ -69,7 +69,7 @@
   }
   .rail { display: none; }
   @media (min-width: 1100px) {
-    .rail { display: block; position: sticky; top: 0; align-self: start; padding-top: 132px; }
+    .rail { display: block; position: sticky; top: var(--head-h); align-self: start; padding-top: 76px; }
   }
   .rail dl { margin: 0; display: flex; flex-direction: column; gap: 26px; }
   .rail dt {
@@ -82,19 +82,44 @@
   }
 
   /* ---- masthead ---- */
-  header { padding: 30px 0 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  /* The masthead stays on screen: the page is long (the downloads sit ~4400px
+     down on a phone) and the menu is the way back to them. It is sticky inside
+     `.wrap`, and paints the paper colour edge to edge with a spread shadow so
+     text scrolling under it does not show at the sides on a wide screen. The
+     hairline appears only once the page has moved (`.stuck`, set by a sentinel). */
+  :root { --head-h: 64px; }
+  header {
+    position: sticky; top: 0; z-index: 10; height: var(--head-h);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    background: var(--paper); box-shadow: 0 0 0 100vmax var(--paper); clip-path: inset(0 -100vmax);
+    border-bottom: 1px solid transparent; transition: border-color .15s ease;
+  }
+  header.stuck { border-bottom-color: var(--hair); }
+  #top-sentinel { height: 1px; margin-bottom: -1px; }
+  /* An anchor jump lands below the masthead, not under it. */
+  section, #wire { scroll-margin-top: calc(var(--head-h) + 16px); }
   .brand { display: flex; align-items: baseline; gap: 10px; font-family: var(--mono); font-weight: 600; letter-spacing: -.02em; font-size: 19px; }
   /* The mark takes the accent the dot used to carry, and sits on the text
      baseline rather than above it: `.brand` aligns on baselines, and an inline
      SVG without this drops to the bottom of the line box. */
   .brand .mark { height: 21px; width: auto; color: var(--live); align-self: center; }
-  .nav { display: flex; gap: 22px; font-family: var(--mono); font-size: 12.5px; letter-spacing: .04em; }
+  .nav { display: flex; align-items: center; gap: 22px; font-family: var(--mono); font-size: 12.5px; letter-spacing: .04em; white-space: nowrap; }
   .nav a { color: var(--muted); text-decoration: none; }
   .nav a:hover { color: var(--ink); }
-  @media (max-width: 560px) { .nav a.hide-sm { display: none; } }
+  .nav a.nav-get {
+    color: var(--paper); background: var(--live); border-radius: 4px; padding: 7px 14px;
+  }
+  .nav a.nav-get:hover { color: var(--paper); opacity: .92; }
+  /* On a phone every item stays, one line, by its short name: "how it works"
+     was hidden here before, and it is the first thing a newcomer wants. */
+  @media (max-width: 560px) {
+    .nav { gap: 14px; }
+    .nav .long { display: none; }
+    .nav a.nav-get { padding: 6px 11px; }
+  }
 
   /* ---- hero ---- */
-  .hero { padding: 84px 0 24px; }
+  .hero { padding: 56px 0 24px; }
   .eyebrow {
     font-family: var(--mono); font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase;
     color: var(--live); margin: 0 0 22px;
@@ -122,6 +147,11 @@
   .btn:hover { transform: translateY(-1px); opacity: .92; }
   .btn.ghost { background: transparent; color: var(--ink); border-color: var(--hair); }
   .btn.ghost:hover { border-color: var(--live); }
+  /* The one line under the buttons: which file the main button fetches, and
+     the way to every other one. */
+  .cta-sub { margin: 12px 0 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .cta-sub a { color: var(--live); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .cta-sub:empty { display: none; }
 
   /* ---- the demonstration ----
      The page's thesis is that nothing survives a conversation, so the hero
@@ -250,13 +280,14 @@
 </head>
 <body>
 <div class="wrap">
+  <div id="top-sentinel"></div>
   <header>
     <div class="brand"><svg class="mark" viewBox="35.6 18 28.8 66.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="6.4" aria-hidden="true"><path d="M38.8 21.2v24m0 14.4v24m22.4-62.4v19.2c-9.6 4.8-9.6 19.2 0 24v19.2"/></svg> onchato</div>
     <nav class="nav">
-      <a href="/how" class="hide-sm">how it works</a>
-      <a href="#get">get it</a>
-      <a href="#run">run your own</a>
+      <a href="/how">how<span class="long"> it works</span></a>
+      <a href="#run">run<span class="long"> your own</span></a>
       <a href="https://github.com/encedo/encedo-chat">source</a>
+      <a href="#get" class="nav-get">get<span class="long"> the app</span></a>
     </nav>
   </header>
 
@@ -294,10 +325,14 @@
           Your key lives in your hardware module or sealed in your browser, and every
           handshake has been post-quantum since the first line of code.
         </p>
+        <!-- Without the script this is the whole offer: the browser app and the
+             self-host. The script below swaps the first button for the visitor's
+             own platform (VS Code's pattern) and says which file it is. -->
         <div class="cta">
-          <a class="btn" href="https://app.onchato.com/">Open onchato</a>
-          <a class="btn ghost" href="#run">Run your own network</a>
+          <a class="btn" id="cta-main" href="https://app.onchato.com/">Open onchato</a>
+          <a class="btn ghost" id="cta-alt" href="#run">Run your own network</a>
         </div>
+        <p class="cta-sub" id="cta-sub"></p>
 
         <div class="wire" id="wire">
           <div class="wire-row">
@@ -416,19 +451,22 @@
             <h2>The browser is the zero-install way.<br><span class="soft2">The installed app is the resilient one.</span></h2>
             <p>
               <a href="https://app.onchato.com/">Open onchato in the browser</a> — nothing to install, the same crypto.
-              The packages below keep working if this domain ever disappears, update themselves,
-              and every file ships with a <a href="https://jedisct1.github.io/minisign/">minisign</a> signature beside it.
+              The packages below keep working if this domain ever disappears, and every file ships
+              with a <a href="https://jedisct1.github.io/minisign/">minisign</a> signature beside it.
+              The AppImage, Windows and macOS apps update themselves; a .deb, an .rpm and the APK
+              tell you when a new version is out.
             </p>
           </div>
           <div class="get-row" data-os="linux">
             <div class="get-os">Linux</div>
             <div class="dl">
+              <a data-a="ai-x64" href="https://github.com/encedo/encedo-chat/releases/latest">AppImage — x64</a>
+              <a data-a="ai-arm" href="https://github.com/encedo/encedo-chat/releases/latest">AppImage — arm64</a>
               <a data-a="deb-x64" href="https://github.com/encedo/encedo-chat/releases/latest">.deb — x64</a>
               <a data-a="deb-arm" href="https://github.com/encedo/encedo-chat/releases/latest">.deb — arm64</a>
               <a data-a="rpm-x64" href="https://github.com/encedo/encedo-chat/releases/latest">.rpm — x64</a>
               <a data-a="rpm-arm" href="https://github.com/encedo/encedo-chat/releases/latest">.rpm — arm64</a>
-              <a data-a="ai-x64" href="https://github.com/encedo/encedo-chat/releases/latest">AppImage — x64</a>
-              <a data-a="ai-arm" href="https://github.com/encedo/encedo-chat/releases/latest">AppImage — arm64</a>
+              <span class="note">the AppImage updates itself</span>
             </div>
           </div>
           <div class="get-row" data-os="windows">
@@ -450,7 +488,14 @@
             <div class="get-os">Android</div>
             <div class="dl" id="dl-android">
               <a data-a="apk" href="https://github.com/encedo/encedo-chat/releases/latest">.apk — signed, sideload</a>
-              <span class="note">Android 14+ · not in a store yet</span>
+              <span class="note">Android 14+ · Google Play: coming soon</span>
+            </div>
+          </div>
+          <div class="get-row" data-os="ios">
+            <div class="get-os">iPhone &amp; iPad</div>
+            <div class="dl">
+              <a href="https://apps.apple.com/app/id6844982362">App Store</a>
+              <span class="note">iOS 26+ · free</span>
             </div>
           </div>
           <div class="get-row">
@@ -462,7 +507,6 @@
           </div>
           <div class="get-foot">
             <span id="get-ver">v<%= version %></span>
-            <span>No iOS yet.</span>
             <a href="https://github.com/encedo/encedo-chat/releases/latest">All files &amp; signatures →</a>
           </div>
         </div>
@@ -727,6 +771,9 @@ if (location.hash.startsWith('#i=')) location.replace('https://app.onchato.com/'
 // matters most: the APK rides the release only from the build that attaches
 // it, and this page lights the direct link up on its own the day it appears.
 ;(function () {
+  var REL = 'https://github.com/encedo/encedo-chat/releases/latest'
+  var APP = 'https://app.onchato.com/'
+  var STORE_IOS = 'https://apps.apple.com/app/id6844982362'
   var MAP = {
     'deb-x64': /_amd64\.deb$/, 'deb-arm': /_arm64\.deb$/,
     'rpm-x64': /\.x86_64\.rpm$/, 'rpm-arm': /\.aarch64\.rpm$/,
@@ -736,59 +783,137 @@ if (location.hash.startsWith('#i=')) location.replace('https://app.onchato.com/'
   }
   var mb = function (n) { return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB' }
 
+  // ---- whose machine is this --------------------------------------------
+  // The user agent is a hint, never a promise, so every guess below keeps an
+  // "other platforms" link beside it. An iPad asking for the desktop site says
+  // "Macintosh" and has a touch screen; a real Mac has none.
+  var os = '', arm = false
   try {
     var ua = navigator.userAgent
-    var os = /Android/.test(ua) ? 'android'
-      : /Mac/.test(ua) && !/iPhone|iPad/.test(ua) ? 'mac'
+    var touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1
+    os = /Android/.test(ua) ? 'android'
+      : /iPhone|iPad|iPod/.test(ua) || touchMac ? 'ios'
+      : /Mac/.test(ua) ? 'mac'
       : /Win/.test(ua) ? 'windows'
       : /Linux|X11/.test(ua) ? 'linux' : ''
+    arm = /aarch64|arm64|ARM64/.test(ua)
     var mine = os && document.querySelector('.get-row[data-os="' + os + '"]')
     if (mine) mine.classList.add('mine')
   } catch (e) {}
 
-  // Deferred until a reader reaches the downloads, rather than fired on load.
-  // It is the only outbound request this page makes, and firing it for everyone
-  // would have every visitor announce themselves to GitHub before they have
-  // shown any intent to download anything — which is an odd first act for a
-  // page about not being observed. Nothing depends on it: the version is
-  // compiled in above, and every link below already points at the release.
-  var asked = false
-  var wanted = function () {
-    if (asked) return
-    asked = true
-    grab()
+  // ---- the main button: the visitor's own platform -------------------------
+  // `key` is the asset the button fetches; the href stays the releases page
+  // until a click resolves it (below), so the button works without the script's
+  // second half and never points at a file of a release still in draft.
+  var PICK = {
+    linux:   function () { return { label: 'Download for Linux', key: arm ? 'ai-arm' : 'ai-x64',
+                                    sub: 'AppImage · ' + (arm ? 'arm64' : 'x64') + ' · updates itself' } },
+    windows: function () { return { label: 'Download for Windows', key: arm ? 'win-arm' : 'win-x64',
+                                    sub: 'installer · ' + (arm ? 'arm64' : 'x64') + ' · signed · updates itself' } },
+    mac:     function () { return { label: 'Download for macOS', key: 'dmg',
+                                    sub: '.dmg · Apple Silicon (M1 or newer) · signed & notarized' } },
+    android: function () { return { label: 'Download for Android', key: 'apk',
+                                    sub: 'signed APK · Android 14+ · Google Play: coming soon' } },
+    ios:     function () { return { label: 'Download on the App Store', href: STORE_IOS,
+                                    sub: 'iPhone & iPad · iOS 26+ · free' } },
   }
+  var btn = document.getElementById('cta-main')
+  var alt = document.getElementById('cta-alt')
+  var sub = document.getElementById('cta-sub')
+  var pick = PICK[os] && PICK[os]()
+  var paint = function () {
+    if (!pick || !btn) return
+    btn.textContent = pick.label
+    btn.href = pick.href || REL
+    if (alt) { alt.textContent = 'Open in the browser'; alt.href = APP }
+    if (sub) {
+      sub.textContent = pick.sub + ' · '
+      var more = document.createElement('a')
+      more.href = '#get'; more.textContent = 'other platforms'
+      sub.appendChild(more)
+    }
+  }
+  try { paint() } catch (e) {}
+  // Chromium answers the architecture exactly (Windows on ARM, an ARM Linux
+  // laptop); the others do not, and x64 stands. Asked locally, sent nowhere.
+  try {
+    if ((os === 'windows' || os === 'linux') && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      navigator.userAgentData.getHighEntropyValues(['architecture']).then(function (v) {
+        if (v && v.architecture === 'arm' && !arm) { arm = true; pick = PICK[os](); paint() }
+      }).catch(function () {})
+    }
+  } catch (e) {}
+
+  // ---- the release, asked of GitHub only when somebody wants it ------------
+  // Deferred until a reader reaches the downloads or clicks the main button,
+  // rather than fired on load. It is the only outbound request this page
+  // makes, and firing it for everyone would have every visitor announce
+  // themselves to GitHub before they have shown any intent to download
+  // anything - which is an odd first act for a page about not being observed.
+  // Nothing depends on it: the version is compiled in above, and every link
+  // already points at the release.
+  var release = null
+  var grab = function () {
+    if (!release) {
+      release = fetch('https://api.github.com/repos/encedo/encedo-chat/releases/latest')
+        .then(function (r) { return r.ok ? r.json() : null })
+        .catch(function () { return null })
+      release.then(upgrade)
+    }
+    return release
+  }
+  var assetOf = function (rel, key) {
+    return rel && rel.assets && rel.assets.find(function (x) { return MAP[key].test(x.name) })
+  }
+  function upgrade(rel) {
+    if (!rel || !rel.assets) return
+    Object.keys(MAP).forEach(function (key) {
+      var a = document.querySelector('.dl a[data-a="' + key + '"]')
+      var asset = assetOf(rel, key)
+      if (!a || !asset) return
+      a.href = asset.browser_download_url
+      a.title = asset.name
+      a.textContent = a.textContent + ' · ' + mb(asset.size)
+    })
+    var ver = document.getElementById('get-ver')
+    if (ver && rel.tag_name) {
+      var d = (rel.published_at || '').slice(0, 10)
+      ver.textContent = rel.tag_name + (d ? ' · ' + d : '')
+    }
+  }
+
+  // The click is the intent: resolve the exact file then, and go. Anything that
+  // fails (offline, rate-limited, an asset missing) lands on the releases page,
+  // which is where the button pointed in the first place.
+  if (btn) btn.addEventListener('click', function (ev) {
+    if (!pick || !pick.key || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return
+    ev.preventDefault()
+    grab().then(function (rel) {
+      var asset = assetOf(rel, pick.key)
+      location.href = asset ? asset.browser_download_url : REL
+    })
+  })
+
   try {
     var box = document.getElementById('get')
     if ('IntersectionObserver' in window && box) {
       var io2 = new IntersectionObserver(function (es) {
-        if (es.some(function (e) { return e.isIntersecting })) { io2.disconnect(); wanted() }
+        if (es.some(function (e) { return e.isIntersecting })) { io2.disconnect(); grab() }
       }, { rootMargin: '200px' })
       io2.observe(box)
-    } else { wanted() }  // no observer: behave as it always did
-  } catch (e) { wanted() }
+    } else { grab() }  // no observer: behave as it always did
+  } catch (e) { grab() }
 
-  function grab() {
-  fetch('https://api.github.com/repos/encedo/encedo-chat/releases/latest')
-    .then(function (r) { return r.ok ? r.json() : null })
-    .then(function (rel) {
-      if (!rel || !rel.assets) return
-      Object.keys(MAP).forEach(function (key) {
-        var a = document.querySelector('.dl a[data-a="' + key + '"]')
-        var asset = rel.assets.find(function (x) { return MAP[key].test(x.name) })
-        if (!a || !asset) return
-        a.href = asset.browser_download_url
-        a.title = asset.name
-        a.textContent = a.textContent + ' · ' + mb(asset.size)
-      })
-      var ver = document.getElementById('get-ver')
-      if (ver && rel.tag_name) {
-        var d = (rel.published_at || '').slice(0, 10)
-        ver.textContent = rel.tag_name + (d ? ' · ' + d : '')
-      }
-    })
-    .catch(function () {})
-  }
+  // The masthead's hairline: on once the page has moved off its top.
+  try {
+    var head = document.querySelector('header')
+    var top = document.getElementById('top-sentinel')
+    if ('IntersectionObserver' in window && head && top) {
+      new IntersectionObserver(function (es) {
+        head.classList.toggle('stuck', !es[0].isIntersecting)
+      }).observe(top)
+    }
+  } catch (e) {}
 })()
 </script>
 </body>
