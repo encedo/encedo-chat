@@ -778,7 +778,7 @@ Numbers are stable identifiers; the retired ones are listed in `RATIONALE.md`.
 
 **Harvest now, decrypt later** needs both X25519 and ML-KEM-768 broken; the HSM transport is PQ-hybrid as well.
 
-Two URL switches exist for development: `?debug=1` narrates the protocol to the console with values elided (`?debug=2` adds the first 64 bytes of each frame); `?keys=1` prints secret material. A release build sets `EC_ALLOW_KEYS=0`, which compiles the second out.
+Two URL switches exist for development: `?debug=1` narrates the protocol to the console with values elided (`?debug=2` adds the first 64 bytes of each frame); `?keys=1` prints secret material. A production build leaves the second out at compile time; only an audit build, made on request with `EC_ALLOW_KEYS=1`, has it, and it says so beside its version (`v… (commit) keys`).
 
 ---
 

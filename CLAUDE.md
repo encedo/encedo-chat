@@ -801,8 +801,10 @@ a request in one call and grants only if all are true; one undeclared entry
 means "the host did not answer" — check the host side first.
 
 **Key material in the console is a BUILD decision.** `?debug=1` narrates with
-values elided; `?keys=1` prints secrets. `EC_ALLOW_KEYS=0 npm run web:deploy`
-compiles the capability out (`__EC_ALLOW_KEYS__`).
+values elided; `?keys=1` prints secrets. A production build compiles it out
+(`__EC_ALLOW_KEYS__`) - the release, CI and approve-web all build with nothing
+set; `EC_ALLOW_KEYS=1` makes an audit build for an auditor (its version line
+ends in `keys`, never deployed as the release); the dev server keeps it.
 
 **When rooms don't work, check the relay first.** A stale relay silently refused
 new topics; and GossipSub graylisted everyone by IP colocation because behind

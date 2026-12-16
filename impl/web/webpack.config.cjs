@@ -22,14 +22,18 @@ const COMMIT = (() => {
 // top-level await. Minified in production, readable in development.
 module.exports = (_env, argv) => {
   const prod = argv.mode === 'production'
-  // `?keys=1` prints the protocol's secret material (lib/protolog.ts). That is a
-  // development capability and it must be possible to build WITHOUT it — not
-  // merely to leave the flag untyped — so the switch is compile-time: with
-  // EC_ALLOW_KEYS=0 the branch is `false && …` and the minifier removes it, and
-  // no URL can bring it back. Default ON while this is R&D; the MVP deploy sets
-  // it to 0.
-  const allowKeys = process.env.EC_ALLOW_KEYS !== '0'
-  if (prod && !allowKeys) console.log('[build] ?keys=1 disabled — no key material can be printed by this bundle')
+  // `?keys=1` prints the protocol's secret material (lib/protolog.ts). It is an
+  // auditor's tool, and the switch is compile-time: built without it the branch
+  // is `false && ...`, the minifier removes it, and no URL can bring it back.
+  // A production build leaves it OUT unless asked - that is what the host
+  // deploys and what CI and approve-web reproduce, all three with no variable
+  // set, so the CID of a release is the CID of a bundle without it.
+  // EC_ALLOW_KEYS=1 makes an audit build that has it (a different bundle, a
+  // different CID, never the release); the dev server has it unless =0.
+  const allowKeys = process.env.EC_ALLOW_KEYS === '1' || (!prod && process.env.EC_ALLOW_KEYS !== '0')
+  if (prod) console.log(allowKeys
+    ? '[build] AUDIT BUILD: ?keys=1 prints key material - never deploy this bundle as a release'
+    : '[build] ?keys=1 compiled out - no key material can be printed by this bundle')
   // The network profile (lib/network.ts): the store, the manifest, the feedback
   // sink, where invite links point. `infra/network.json` is the public network;
   // EC_NETWORK_PROFILE=<file> builds for another one. Read as text here and

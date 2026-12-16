@@ -623,9 +623,10 @@ const HEM_STATUS_MS = 5_000     // the sign-in gate: is it in a state to be talk
  * independent because a switch that only widens lines nobody is printing would
  * do nothing at all — asking for the strongest output has to give you output.
  *
- * Compile-time gate (webpack DefinePlugin, EC_ALLOW_KEYS): built with 0 the
- * second is `false && ...`, the minifier drops the branch, and no URL can print a
- * key from that bundle.
+ * Compile-time gate (webpack DefinePlugin, EC_ALLOW_KEYS): a production build
+ * leaves the second out unless EC_ALLOW_KEYS=1 (an audit build) - the branch is
+ * `false && ...`, the minifier drops it, and no URL can print a key from a
+ * release bundle.
  */
 declare const __EC_ALLOW_KEYS__: boolean
 declare const __EC_DIARY__: boolean
@@ -644,7 +645,9 @@ declare const __EC_COMMIT__: string
  * `+` when the tree was dirty — a build from uncommitted work is not the commit
  * it names, and one character says so.
  */
-const BUILD_ID = `v${__EC_VERSION__} (${__EC_COMMIT__})`
+// A bundle that can print keys says so where the version is read: an audit
+// build must never pass for the release of the same commit.
+const BUILD_ID = `v${__EC_VERSION__} (${__EC_COMMIT__})${__EC_ALLOW_KEYS__ ? ' keys' : ''}`
 for (const id of ['build-id-login', 'build-id-settings']) {
   const el = document.getElementById(id)
   if (el) { el.textContent = BUILD_ID; el.title = tr('Wersja i commit tej wersji aplikacji') }

@@ -65,7 +65,7 @@ The module boundaries that keep a review of `eh2/` independent of the transport 
 ## Three things to know before reading the code
 
 - **`from` is never identity.** The origin envelope's sender field (§13) is the key a receiver files a frame under, not a claim of who sent it; identity is proven by EH-2 and integrity by the AEAD and the group MAC. `SPEC.md` §11.4 states it.
-- **A development switch prints secrets.** `?keys=1` narrates key material to the console (`impl/lib/protolog.ts`); it is in the audited bundle on purpose, and a release build compiles it out with `EC_ALLOW_KEYS=0`. Use it on your own session to watch the schedule.
+- **An audit switch prints secrets.** `?keys=1` narrates key material to the console (`impl/lib/protolog.ts`). A release bundle does not have it: a production build compiles it out unless `EC_ALLOW_KEYS=1`. For an audit, build the tag with `EC_ALLOW_KEYS=1 npm run web:build` (or ask us for such a build) - its version line ends in `keys`, its CID is not the release's, and it is never deployed as one. Use it on your own session to watch the schedule.
 - **With the native engine, the identity's DH crosses the IPC as text.** The one IK DH per handshake (§6.2) is computed by the identity backend in the webview and handed to the host engine as a base64 string (`impl/eh2/native.ts`, `dh1`/`dh2`): the byte array is zeroed, the string and the IPC message cannot be. This does not widen exposure — a HEM already returns that value to the webview over HTTPS as JSON — and it does not narrow it for this one value either; the ephemerals, `SK` and the ratchet stay in the host.
 
 ## Changed after the freeze: local storage hardening (2026-10-14)

@@ -76,9 +76,9 @@ material itself — chain keys, the pair secrets from the device. Both reach
 only the console of a page the user opened with that address, so they add
 nothing to A1 (code that runs in the page already has it all); what they add
 is a *paste* surface — a console copied into a bug report carries whatever
-the switch printed. A release build is made with `EC_ALLOW_KEYS=0`, which
-compiles the second switch out so that no address can bring it back; the
-first stays, and prints no secrets.
+the switch printed. A production build compiles the second switch out so that no address can
+bring it back - only an audit build made on request with `EC_ALLOW_KEYS=1` has
+it, and its version line says `keys`; the first stays, and prints no secrets.
 
 **A2. A malicious browser extension.** Same authority as A1 with none of the
 work: no host to compromise, no certificate to forge. Entirely outside this
