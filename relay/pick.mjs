@@ -135,7 +135,9 @@ export function decodeFrame(bytes) {
   }
   if (type === T.ACK) {
     let o = 1
-    const tl = bytes[o++]; if (!tl || o + tl + 2 > bytes.length) return null
+    // Exactly: topic + two count bytes and nothing after (SPEC 1 - a frame parses
+    // exactly or not at all; a trailing byte used to be ignored).
+    const tl = bytes[o++]; if (!tl || o + tl + 2 !== bytes.length) return null
     const topic = dec.decode(bytes.subarray(o, o + tl)); o += tl
     return { type, topic, recipients: (bytes[o] << 8) | bytes[o + 1] }
   }

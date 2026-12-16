@@ -57,6 +57,8 @@ test('rubbish is refused, not guessed at', () => {
   assert.equal(decodeFrame(Uint8Array.from([T.DELIVER, 1, 65, 200, 1])), null)
   assert.equal(decodeFrame(Uint8Array.from([T.PUSH, 200, 65])), null, 'a push whose topic overruns the frame')
   assert.equal(decodeFrame(Uint8Array.from([T.ACK, 1, 65, 0])), null, 'an ack short of its two count bytes')
+  assert.equal(decodeFrame(Uint8Array.from([T.ACK, 1, 97, 0, 1, 255])), null, 'an ack with a byte after its count')
+  assert.deepEqual(decodeFrame(Uint8Array.from([T.ACK, 1, 97, 0, 1])), { type: T.ACK, topic: 'a', recipients: 1 }, 'the same ack, exact')
   // A name that does not fit one byte of length is not encodable at all.
   assert.throws(() => encodePick('x'.repeat(256)), /does not fit/)
   assert.throws(() => encodePick(''), /does not fit/)
