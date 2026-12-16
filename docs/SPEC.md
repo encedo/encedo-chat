@@ -201,7 +201,7 @@ topic          = base32(topic_material)[0:52]
 ```
 
 - `date_UTC` is `YYYY-MM-DD` on the pair's shifted clock (§5.4).
-- `network_id` is `main` in the shipped clients (the terminal peers take it as `--network`); `0x00` separates it from the date.
+- `network_id` is the id of the network the client is in: `main` for the compiled-in public network, the profile's `networkId` in an operator's network (§5.6); the terminal peers take it as `--network`. `0x00` separates it from the date.
 - The topic is indistinguishable from random without `shared_secret`; mapping a topic to a pair requires both `IK_pub`s.
 - `ss` is never held: the topic comes out of one derivation (in the device for a HEM identity) and what the client memoises is the day's topic and Announce key (§4.3), not `ss`.
 
@@ -266,6 +266,22 @@ A node bounds concurrent live topics (hard cap), topics per peer (quota) and idl
 
 **Node list.** Compiled into the client and refreshable through the release manifest: a file the operator signs with an offline Ed25519 key whose public half every client carries, naming the list's IPFS CID (and the CI updater key) with an expiry; the client verifies signature and dates, fetches the list by CID and checks the bytes (`ARCHITECTURE.md`, Distribution). The client draws its first node among the enabled ones (weighted by capacity), may move once at login to a node announcing a load at least 20 points lower than a second draw, later moves only after its node has stayed ≥ 85 % for a minute while another is under 60 % (a fifth of the time per 20 s check, at most once per ten minutes), and fails over down the list. Load announcements are JSON `{ v: 1, n, pct, at }` (`n` the node's name, `at` its clock in ms), `pct = max(connections/limit, topics/limit)`, every 30 s on the constant topic `base32(SHA-256("encedo-chat-relay-load-v1"))[0:52]`, replayed at once to a light client that picks it (§13.2). They carry no signature of their own and name their node in the body, so a reading counts only when its publisher (GossipSub's signed `from`, or the node's own name for it on the light path) is that node: a node forwards and caches only readings published by itself or a node of its configured mesh and refuses a PUSH on the topic; a client keeps a reading only when the publisher is the PeerId in that node's multiaddr; both drop a reading dated more than 30 s ahead. A reading steers node choice and nothing else. The user may disable nodes or override the list locally.
 
+
+**Operator networks.** The compiled-in network is the public one (`network_id = main`). Any other network reaches a client as an envelope that a person imports on purpose - a file, or a scan of a pointer; never a link, which can only carry an invite:
+
+```
+envelope = { "onchato-network": 1, "profile": base64(P), "sig": base64(Ed25519(root_priv, P)) }
+P        = UTF-8 JSON { v: 1, networkId, operator, rootPub, seq, made, expires,
+                        nodes, stores, app, legacyApp, profileUrls, feedback, home, policy }
+```
+
+- `sig` is verified over the exact bytes `P` under `rootPub` (Ed25519, 32 bytes) carried inside it. `networkId` is 1-64 characters of `[A-Za-z0-9._-]` and never `main`; it is the `network_id` of every derivation in that network (§5.1, §5.4, §5.7), so one pair meets on different topics in different networks. `seq` and the dates (`made`, `expires`, ms) are integers.
+- Lists hold 1-8 entries (`legacyApp` may be empty); every address is `https` (`http` only to a loopback host) without credentials, query or fragment; `stores` and `app.origin` are bare origins. `feedback` may be `null` (no form).
+- A client refuses a profile that does not parse, a bad signature, the id `main`, a passed `expires`, a `made` more than 10 minutes ahead. The first import shows `operator` and the key's fingerprint - `SHA-256(rootPub)[0:16]` as eight groups of four hex digits - to compare on another channel, and from then on PINS `rootPub` for that `networkId`: a profile under another key is refused, and so is a lower `seq` than the one held.
+- **Refresh**: every address in `profileUrls` is asked at sign-in, before the session dials (at most 5 s), and every 24 h; each answer is checked as above and the highest `seq` that opens is kept. A profile inside a moved identity file (§10) is accepted expired, and an older one than the device holds leaves the device's copy in place. The terminal client does not refresh.
+- **Pointer**: `<https address>#onchato-net=<CID>`, the CID being CIDv1 (raw, SHA-256) of the envelope file's exact bytes; bytes that do not hash to it are refused before they are parsed.
+- **Policy** (each field optional): `transport: "node-only"` - the direct plane (§13) is not offered; `softwareProfiles: false` - HEM identities only; `softUnlock: "any" | "device-bound" | "none"` (§4.5); `allowPublic: false` - a managed device shows no public network beside this one; `access: "allowlist"` - the nodes admit listed devices only, and an identity then dials with a stable libp2p key of its own (§10, network key) instead of a fresh PeerId per session; `enroll: { method: "oidc", issuer, record: "none" | "sub" | "email" }` - how a device gets on that list (requires `access`).
+- An identity belongs to one network for good: joining another is a new identity. The binding is kept unsealed beside the identity, because the network must be known before the password.
 ### 5.7 Published invites
 
 An identity may mint any number of invites, each a random 32-byte `invite_secret` carried in a link (§4.2, `s`) and retirable on its own. The **inviter** publishes and listens; the **answerer** reads the link and knocks.
