@@ -337,7 +337,7 @@ worth not confusing one for the other.
 
 **Adversary**: national censor or hostile local network operator; targeted network surveillance of the *user*; active blocking of known endpoints. The operator (us) is still trusted.
 
-**Config preset**: node-only transport — shipped as the **default user setting** (Settings → transport: no `rtc` envelopes are sent, no STUN is consulted, limit 2), but **not yet as an enforced preset** a user cannot flip, nor as a build that pins it; Tor/VPN underneath (the TCP/WSS path is Tor-compatible; WebRTC/UDP is not, which is why direct must stay off), **installed app only** (web channel is takedown-able and injectable), node list carried by the installed build rather than fetched from the primary domain.
+**Config preset**: node-only transport — shipped as the **default user setting** (Settings → transport: no `rtc` envelopes are sent, no STUN is consulted, limit 2), and **enforced by a network's policy**: an operator network whose signed profile says `policy.transport: "node-only"` offers no other transport and hides the switch (`impl/web/src/app.ts`, `transportMode`); not yet as a build that pins it for the built-in network; Tor/VPN underneath (the TCP/WSS path is Tor-compatible; WebRTC/UDP is not, which is why direct must stay off), **installed app only** (web channel is takedown-able and injectable), node list carried by the installed build rather than fetched from the primary domain.
 
 **What this defeats (as shipped)**: domain seizure (app already installed with its node list), endpoint blocking (nodes behind nginx on 443/WSS blend with ordinary TLS; the list can rotate via a new build), peer-side IP exposure as long as the setting is left at its default. **What needs the enforced preset**: peer-side IP privacy that does not depend on a preference.
 
@@ -349,7 +349,7 @@ worth not confusing one for the other.
 
 **Key posture change: the operator is *outside* the trust boundary.** The deployment must not depend on our infrastructure, our node list, or our goodwill.
 
-**Config preset**: fully independent network — own nodes (`relay/README.md`; Docker image is roadmap), own file store, own build carrying its own node list and network profile (`infra/network.json` or `EC_NETWORK_PROFILE` at build time: network id, file store, manifest address, feedback, invite address; `ONCHATO_NETWORK_PROFILE` / `--network` on the terminal client), so that nothing in the build points at the operator's hosts; HEM mandatory for all identities (**never** software profiles); installed app only; deployment inside a controlled network perimeter where applicable. Two P3 prerequisites are **open items, named**: an enforced node-only transport (the setting ships, the lock does not — limit 2) and an ephemeral-enforced cache policy (no switch exists today — pins and the group cache are always available); reproducible builds are verified per release for the web (`docs/REPRODUCIBLE.md`), not for the installers.
+**Config preset**: fully independent network — own nodes (the node image and its setup script, `docs/OPERATOR.md`), own file store, own build carrying its own node list and network profile (`infra/network.json` or `EC_NETWORK_PROFILE` at build time: network id, file store, manifest address, feedback, invite address; `ONCHATO_NETWORK_PROFILE` / `--network` on the terminal client), so that nothing in the build points at the operator's hosts; HEM mandatory for all identities (**never** software profiles); installed app only; deployment inside a controlled network perimeter where applicable. One P3 prerequisite is an **open item, named**: an ephemeral-enforced cache policy (no switch exists today — pins and the group cache are always available); reproducible builds are verified per release for the web (`docs/REPRODUCIBLE.md`), not for the installers.
 
 **What this defeats**: compelled-operator scenarios — an independent deployment carries nothing the operator can be compelled to hand over or sabotage.
 
@@ -361,7 +361,7 @@ worth not confusing one for the other.
 
 | Setting | P1 | P2 | P3 |
 |---|---|---|---|
-| Transport | node-only by default, direct opt-in (shipped) | node-only as the user's setting (shipped); **enforced preset not built — Tor under WSS today** | node-only **(same gap)** |
+| Transport | node-only by default, direct opt-in (shipped) | node-only enforced by the network's policy (shipped for operator networks); Tor under WSS | node-only enforced by the network's policy |
 | Network | operator (applies the sanctions geoblock, limit 8) | operator (same) | self-hosted (no operator policy) |
 | App channel | web or installed | installed only | installed only; the web build is reproducible and verified per release in CI (`docs/REPRODUCIBLE.md`), the installers are not |
 | Tor/VPN | optional | recommended | per deployment policy |

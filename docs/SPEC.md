@@ -203,7 +203,7 @@ topic          = base32(topic_material)[0:52]
 - `date_UTC` is `YYYY-MM-DD` on the pair's shifted clock (§5.4).
 - `network_id` is `main` in the shipped clients (the terminal peers take it as `--network`); `0x00` separates it from the date.
 - The topic is indistinguishable from random without `shared_secret`; mapping a topic to a pair requires both `IK_pub`s.
-- `ss` is computed lazily, on first use per contact per session, and memoised.
+- `ss` is never held: the topic comes out of one derivation (in the device for a HEM identity) and what the client memoises is the day's topic and Announce key (§4.3), not `ss`.
 
 ### 5.2 Self-topic
 
@@ -812,7 +812,7 @@ Known-answer vectors in `docs/kat/` pin the EH-2 schedule (classical with a seed
 
 A file may travel on the DataChannel as its own frames, with no store involved, only while the direct plane carries content; it never falls back to the node. 1:1 only.
 
-Frames share the channel's control prefix `0x00` (content frames begin at `0x10`), followed by a subtype and a `u32be` transfer id: `0x01` offer, `0x02` accept, `0x03` reject, `0x04` chunk, `0x05` receipt, `0x06` cancel, `0x07` done; `0x50`/`0x4f` remain the liveness ping and pong. The offer carries JSON `{ name, size, mime, chunk, chunks, body? }` (the transfer id is the frame's `u32be` field) (`body` an optional caption; the encoded offer ≤ 4 096 bytes — the sender clamps `name` to 200 and `mime` to 100 code units, measures, and refuses past the ceiling; a receiver refuses a frame past the ceiling, and `size = 0`); a receiver that computes a different geometry from `size` answers `reject`. A chunk frame is exactly 65 536 bytes: `0x04 ‖ id ‖ u32be(index) ‖ bytes` with 65 526 bytes of body, in order. A receipt is `0x05 ‖ id ‖ u32be(last index received)`, one every `max(1, ceil(chunks/100))` chunks; the final chunk is confirmed by `done`.
+Frames share the channel's control prefix `0x00` (content frames begin at `0x10`), followed by a subtype and a `u32be` transfer id: `0x01` offer, `0x02` accept, `0x03` reject, `0x04` chunk, `0x05` receipt, `0x06` cancel, `0x07` done; `0x50`/`0x4f` remain the liveness ping and pong. The offer carries JSON `{ name, size, mime, chunk, chunks, body? }` (the transfer id is the frame's `u32be` field) (`body` an optional caption; the offer's encoded JSON ≤ 4 096 bytes, so the frame with its 6-byte header ≤ 4 102 — the sender clamps `name` to 200 and `mime` to 100 code units, measures, and refuses past the ceiling; a receiver refuses a frame past the ceiling, and `size = 0`); a receiver that computes a different geometry from `size` answers `reject`. A chunk frame is exactly 65 536 bytes: `0x04 ‖ id ‖ u32be(index) ‖ bytes` with 65 526 bytes of body, in order. A receipt is `0x05 ‖ id ‖ u32be(last index received)`, one every `max(1, ceil(chunks/100))` chunks; the final chunk is confirmed by `done`.
 
 The channel is reliable and ordered; there is no retransmission, window or gap repair, and a chunk out of order fails the transfer. The receiver is asked before any byte moves; an offer unanswered for 30 s is withdrawn by the sender with `cancel`; silence mid-transfer for 60 s fails it, and the channel closing (or being replaced by a new negotiation) fails it at once on that side; either side may cancel. 512 MiB ceiling; one transfer at a time per conversation.
 
@@ -894,7 +894,7 @@ node → client   0x11 DELIVER  u8 len ‖ from ‖ u8 len ‖ topic ‖ data
 | Pins (§10) | 32 per room, refused not evicted |
 | Outbox (§13) | 24 h, 100 per recipient; keyed sends 1 per key per 60 s |
 | Pick stream (§13.2) | names ≤ 255 B; ACK awaited 5 s; one inbound RPC ≤ 1 MiB |
-| Direct transfer (§13.1) | chunk frame 65 536 B = 10 B header + 65 526 B body; offer ≤ 4 096 B; 30 s offer, 60 s stall, 512 MiB; receipts every `max(1, ceil(chunks/100))` |
+| Direct transfer (§13.1) | chunk frame 65 536 B = 10 B header + 65 526 B body; offer JSON ≤ 4 096 B (frame ≤ 4 102 B); 30 s offer, 60 s stall, 512 MiB; receipts every `max(1, ceil(chunks/100))` |
 | Node choice (§5.6) | move at login if a second draw is ≥ 20 points lower; later if own node ≥ 85 % for a minute and another < 60 %, 1 in 5 checks per 20 s, ≤ once per 10 min |
 
 ---
