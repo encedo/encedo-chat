@@ -55,6 +55,7 @@ import { invQrView } from './invqr.ts'
 import { foreignMembers, OwedInvites } from './groupview.ts'
 import { assessPassword, ENFORCE_MIN } from '../../lib/passmeter.ts'
 import { iceServersFor, hostOf, stunFromNodes } from '../../lib/ice.ts'
+import { probeNat, type NatResult, type NatVerdict } from '../../lib/natprobe.ts'
 import { regionBlocked } from '../../lib/regioncheck.ts'
 import { anchorClock } from '../../lib/clock.ts'
 import { fetchManifest, worstTry } from '../../lib/manifest.ts'
@@ -3116,7 +3117,7 @@ for (const el of document.querySelectorAll('#tmode input')) {
   })
 }
 
-const openDrawer = () => { netOpen = false; nodesOpen = false; paintFolds(); $('scrim').classList.add('open'); $('drawer').classList.add('open'); renderProfiles(); paintTransportSetting(); paintNotifySetting(); void paintDiagSetting(); paintDiagnostics(); startNetwork(); paintHelpToggles() }
+const openDrawer = () => { netOpen = false; nodesOpen = false; paintFolds(); paintDirect(); $('scrim').classList.add('open'); $('drawer').classList.add('open'); renderProfiles(); paintTransportSetting(); paintNotifySetting(); void paintDiagSetting(); paintDiagnostics(); startNetwork(); paintHelpToggles() }
 
 /**
  * The diary's row in Settings: where the file is, and a way to take the log
@@ -6459,6 +6460,58 @@ function paintFolds() {
   set('nodes-more', 'nodes-chev', nodesOpen)
 }
 $('btn-net-toggle').addEventListener('click', () => { netOpen = !netOpen; paintFolds() })
+
+/**
+ * The Session card's "Bezpośrednio" row: can a direct channel reach this
+ * device, assuming the other side can (lib/natprobe.ts) - a forecast from two
+ * STUN answers, plus the fact when a channel is up right now. The promise of
+ * "only through the node" is that no STUN server is asked, so in that mode the
+ * check runs only when the person presses it; with direct on it runs when
+ * Settings opens (the app asks the same servers whenever it negotiates). A
+ * result stays 10 minutes - the network under a laptop changes, so not longer.
+ */
+const NAT_FRESH_MS = 10 * 60_000
+let natLast: { at: number; r: NatResult } | null = null
+let natRunning = false
+// The harness forgets a result to see the press path again (a result from an
+// earlier Settings visit in auto mode is still shown in node-only mode, rightly).
+;(window as any).__natForget = () => { natLast = null }
+const NAT_WORDS: Record<NatVerdict, string> = {
+  open: 'tak — publiczny adres, bez NAT',
+  cone: 'zwykle tak — NAT trzyma port',
+  symmetric: 'tylko gdy druga strona ma otwarty NAT',
+  blocked: 'niemożliwe — UDP zablokowane, treść przez węzeł',
+  unknown: 'nie da się ocenić — odpowiedział jeden serwer STUN',
+  unsupported: 'sprawdzenie niedostępne w tej aplikacji',
+}
+function paintDirect(ask = false) {
+  const el = document.getElementById('sess-direct'); if (!el) return
+  el.title = ''
+  if (ACTIVE.policy.transport === 'node-only') { el.textContent = tr('niedostępne w tej sieci'); return }
+  if (WEBRTC_OFF) { el.textContent = tr('wyłączone'); return }
+  if (natRunning) { el.textContent = tr('sprawdzam…'); return }
+  const live = [...rooms.values()].filter((r) => r.directProven).map((r) => r.contact.name)
+  const fact = live.length ? ' · ' + tr('działa teraz z: {who}', { who: live.slice(0, 2).join(', ') + (live.length > 2 ? '…' : '') }) : ''
+  if (natLast && Date.now() - natLast.at < NAT_FRESH_MS) {
+    el.textContent = tr(NAT_WORDS[natLast.r.verdict]) + fact
+    el.title = tr('Prognoza z odpowiedzi dwóch serwerów STUN na naszych węzłach. Nie sprawdza zapory po Twojej stronie ani sieci rozmówcy — to szansa, nie gwarancja.')
+    return
+  }
+  if (transportMode() === 'relay' && !ask) {
+    el.textContent = tr('wyłączone — tylko przez węzeł') + ' '
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'nat-check'; b.id = 'nat-check'
+    b.textContent = tr('Sprawdź')
+    b.title = tr('Raz zapyta dwa nasze węzły (STUN), jaki adres widzą. Nic więcej nie wysyła.')
+    b.addEventListener('click', () => paintDirect(true))
+    el.append(b)
+    return
+  }
+  const servers = iceServersFor(location.search, chosenRelays())
+  if (!servers.length) { el.textContent = tr('nie da się ocenić — brak serwera STUN'); return }
+  natRunning = true
+  el.textContent = tr('sprawdzam…')
+  void probeNat(servers).then((r) => { natLast = { at: Date.now(), r } }).finally(() => { natRunning = false; paintDirect() })
+}
 const NODES_NOTE = tr('Kolejność decyduje o wyborze: pierwszy aktywny węzeł jest podstawowy, kolejne to zapas. Zmiany działają natychmiast — bez wylogowania.')
 /**
  * The pane is built ONCE and only its live half repainted. The editor below it
@@ -6726,6 +6779,7 @@ function renderNetwork() {
   // The same state on the Session card and on the folded network's button.
   $('sess-link').innerHTML = `<span class="dot ${linkCls}"></span> ${linkTxt} · ${escapeHtml(relayHostOf(s.relay))}`
   $('net-fold-state').innerHTML = `<span class="dot ${linkCls}"></span> ${linkTxt}`
+  if (!natRunning) paintDirect()   // the "now with" fact follows the rooms
   // Failover view (3b): the candidate node list, with the live one marked. A
   // failover is simply "the active relay is not the first choice".
   const nodeName = (a: string) => loadNodes().find((n) => n.addr === a)?.name

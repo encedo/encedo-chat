@@ -390,6 +390,8 @@
   .net-card{margin:6px 8px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
   /* Session uses the network's card, edge to edge with the section (2026-12-16). */
   .ses-card{margin:6px 0 4px}
+  /* A value that is a sentence wraps instead of being cut with an ellipsis. */
+  .nat-check{background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
   /* A folded part of Settings: the look of the Diagnostics button, with the
      state it hides said on the button (the link state, "for the advanced"). */
   .btn.fold{background:none;color:var(--muted);border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -407,6 +409,7 @@
      invisible on exactly the devices it was written for. */
   .net-row.wrap{align-items:flex-start}
   .net-row .v.chips{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 6px;white-space:normal;overflow:visible;text-overflow:clip}
+  .net-row .v.long{display:block;flex:1;white-space:normal;overflow:visible;text-overflow:clip;text-align:right}
   @media (max-width:900px),(max-height:560px){
     .net-row.wrap{flex-direction:column;align-items:stretch;gap:6px}
     /* Stacked under its label, the chip list is still a VALUE, and every other
@@ -2274,6 +2277,10 @@
       <div class="net-row"><span class="k" data-i18n="Klucz">Klucz</span><span class="v" id="sess-kid">—</span></div>
       <div class="net-row"><span class="k" data-i18n="Sieć">Sieć</span><span class="v" id="sess-net">—</span></div>
       <div class="net-row"><span class="k" data-i18n="Połączenie">Połączenie</span><span class="v" id="sess-link">—</span></div>
+      <!-- Can a direct channel reach this device (lib/natprobe.ts): a forecast
+           from two STUN answers, and the fact when a channel is up now. With
+           direct off nothing is asked until the person presses the check. -->
+      <div class="net-row"><span class="k" data-i18n="Bezpośrednio">Bezpośrednio</span><span class="v long" id="sess-direct">—</span></div>
       <div class="net-row" id="kv-peerid" hidden><span class="k" data-i18n="PeerId (efemeryczny)">PeerId (efemeryczny)</span><span class="v mono" id="sess-peerid">—</span></div>
       <div class="net-row"><span class="k" data-i18n="Historia">Historia</span><span class="v" data-i18n="brak — sesja efemeryczna">brak — sesja efemeryczna</span></div>
     </div>

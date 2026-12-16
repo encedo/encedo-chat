@@ -2030,6 +2030,21 @@ async function main() {
     await roundTrip(A, B, 'after-upgrade')
     step('messages still flow after the transport decision')
     if (direct) {
+      // Settings -> Session, "Bezpośrednio" (lib/natprobe.ts). With the node-only
+      // setting the promise is that no STUN server is asked, so the row waits for
+      // a press; the press gives a verdict, and A's proven channel to B is named
+      // beside it. The harness network decides WHICH verdict, so any is accepted.
+      scenario('Settings -> Session says whether a direct channel can reach this device')
+      await A.eval(`localStorage.setItem('ec-transport', 'relay'); window.__natForget(); document.getElementById('btn-settings').click(); return 1`)
+      await A.waitFor('the check waits for a press with direct off', `return !!document.getElementById('nat-check')`, 10_000)
+      await A.eval(`document.getElementById('nat-check').click(); return 1`)
+      await A.waitFor('a verdict, and the channel that is up now', `
+        const t = document.getElementById('sess-direct').textContent || '';
+        return /NAT|UDP|STUN|niedostępne/.test(t) && !/sprawdzam/.test(t) && t.includes('działa teraz z:');`, 20_000)
+      step(`the row: ${await A.eval<string>(`return document.getElementById('sess-direct').textContent`)}`)
+      await A.eval(`localStorage.setItem('ec-transport', 'auto'); document.getElementById('btn-close-drawer').click(); return 1`)
+    }
+    if (direct) {
       // The route mark: a message that went over the DataChannel carries the
       // header's green badge in its meta line, on the sender's bubble (the
       // plane it left on) and on the receiver's (the plane it came in on).

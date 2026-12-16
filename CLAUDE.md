@@ -438,7 +438,10 @@ presence + encrypted signalling (`t:'rtc'`) and is the fallback. `net/webrtc.ts`
 (`webrtcLink`), `net/webrtc-plane.ts` (`attachWebRTC`, lower PeerId initiates).
 **Relay is the default; direct is opt-in** (Settings → transport,
 `TRANSPORT_KEY`, the user's call 2026-09-03): direct fails asymmetrically where
-it fails, and with it off the peer learns no address and no STUN server is asked.
+it fails, and with it off the peer learns no address and no STUN server is asked -
+except the Session card's reachability check (`lib/natprobe.ts`: one gathering
+against two of our STUN servers, same port = cone, different = symmetric, none =
+UDP blocked), which with direct off runs only on a press.
 
 - **Linux desktop: the DataChannel lives in the host** (`src-tauri/src/rtc.rs`,
   webrtc-rs, behind `makeLink`) because WebKitGTK ships without
