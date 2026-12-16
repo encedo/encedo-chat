@@ -2232,9 +2232,13 @@ async function enterApp(id: Identity, book: ContactManager, sourceLabel: string,
   const fp = await fingerprint(id.pub)
   $('me-fp').textContent = fp
   $('me-fp').title = kid ? `KID ${kid} · dwuklik = kopiuj klucz publiczny` : 'Dwuklik = kopiuj klucz publiczny'
-  $('sess-id').textContent = sourceLabel + ' · ' + fp
-  $('sess-kid').textContent = kid ?? tr(inAppShell ? '— (klucz na tym urządzeniu)' : '— (klucz w przeglądarce)')
+  // The Session card: the identity by its fingerprint, then where its key lives
+  // - in the HEM (by KID) or sealed here under the profile's password.
+  $('sess-id').textContent = fp
+  $('sess-kid').textContent = kid ? `${sourceLabel} · KID ${kid}`
+    : tr(inAppShell ? 'na tym urządzeniu (zapieczętowany)' : 'w przeglądarce (zapieczętowany)')
   $('sess-kid').title = kid ?? tr('Tożsamość programowa — brak klucza w HSM')
+  $('sess-net').textContent = netLabel(ACTIVE)
   await refreshContacts()
   // An invite clicked while logged out waited through the login screen for this.
   // It takes precedence over the welcome card: someone arriving with a link has
@@ -3112,7 +3116,7 @@ for (const el of document.querySelectorAll('#tmode input')) {
   })
 }
 
-const openDrawer = () => { $('scrim').classList.add('open'); $('drawer').classList.add('open'); renderProfiles(); paintTransportSetting(); paintNotifySetting(); void paintDiagSetting(); paintDiagnostics(); startNetwork(); paintHelpToggles() }
+const openDrawer = () => { netOpen = false; nodesOpen = false; paintFolds(); $('scrim').classList.add('open'); $('drawer').classList.add('open'); renderProfiles(); paintTransportSetting(); paintNotifySetting(); void paintDiagSetting(); paintDiagnostics(); startNetwork(); paintHelpToggles() }
 
 /**
  * The diary's row in Settings: where the file is, and a way to take the log
@@ -6444,6 +6448,17 @@ function renderInvites() {
 
 // ---- Network tab: a live view of the transport, plus the node editor -------
 let netTimer: any = null
+/** The network fold and the node editor inside it: closed every time Settings opens. */
+let netOpen = false, nodesOpen = false
+function paintFolds() {
+  const set = (more: string, chev: string, open: boolean) => {
+    const m = document.getElementById(more); if (m) m.hidden = !open
+    const c = document.getElementById(chev); if (c) c.textContent = open ? '\u25BE' : '\u25B8'
+  }
+  set('net-more', 'net-chev', netOpen)
+  set('nodes-more', 'nodes-chev', nodesOpen)
+}
+$('btn-net-toggle').addEventListener('click', () => { netOpen = !netOpen; paintFolds() })
 const NODES_NOTE = tr('Kolejność decyduje o wyborze: pierwszy aktywny węzeł jest podstawowy, kolejne to zapas. Zmiany działają natychmiast — bez wylogowania.')
 /**
  * The pane is built ONCE and only its live half repainted. The editor below it
@@ -6454,12 +6469,17 @@ const NODES_NOTE = tr('Kolejność decyduje o wyborze: pierwszy aktywny węzeł 
 function ensureNetworkShell() {
   if ($('net-live')) return
   $('net-box').innerHTML = `<div class="net-which" id="net-which"></div><div id="net-live"></div>
+    <button class="btn fold sub" id="btn-nodes-toggle" type="button"><span>${tr('Konfiguracja węzłów')}</span><span class="fold-state">${tr('dla zaawansowanych')}</span><span class="fold-chev" id="nodes-chev" aria-hidden="true">&#9656;</span></button>
+    <div id="nodes-more" hidden>
     <div class="nodes-panel net-nodes">
       <div class="nodes-head"><span>${tr('Węzły sieci')}</span> <button class="node-add" id="net-node-add" type="button">${tr('+ dodaj')}</button></div>
       <div id="net-nodes-list"></div>
       <div class="net-note" id="net-nodes-note">${NODES_NOTE}</div>
       <button class="node-official" id="net-nodes-official" type="button">${tr('Wczytaj oficjalną listę węzłów')}</button>
+    </div>
     </div>`
+  $('btn-nodes-toggle').addEventListener('click', () => { nodesOpen = !nodesOpen; paintFolds() })
+  paintFolds()
   const note = () => $('net-nodes-note')
   bindNodeEditor('net-nodes-list', 'net-node-add',
     (t) => { note().textContent = t; note().classList.add('err') },
@@ -6646,8 +6666,9 @@ async function paintNetworkWhich() {
     dl.append(dt, dd)
   }
   box.append(dl)
-  // The section heading above already says "Network": the rows say which one.
-  if (ACTIVE.builtin) { add(tr('Sieć'), `${netLabel(ACTIVE)} (${ACTIVE.id})`); return }
+  // The public network is named in the Session card; only an operator's
+  // network has more to say (who runs it, its key, its rules).
+  if (ACTIVE.builtin) { box.textContent = ''; return }
   const p = loadRegistry(localKV(), nowMs()).get(ACTIVE.id)?.profile
   if (!p) return
   add(tr('Operator'), p.operator)
@@ -6689,18 +6710,22 @@ async function paintNetworkWhich() {
  * its short internal value `light`.
  */
 const transportName = (t: string) => (t === 'light' ? 'libp2p-light' : t)
+const relayHostOf = (relay: string) => (relay.match(/dns4\/([^/]+)/) ?? relay.match(/\/\/([^/:]+)/) ?? [, relay.slice(0, 40)])[1]
 function renderNetwork() {
   const pane = $('net-box'); if (!pane) return
-  if (!client) { pane.innerHTML = `<div class="pane-label">${tr('Brak sesji — zaloguj się.')}</div>`; return }
+  if (!client) { pane.innerHTML = `<div class="pane-label">${tr('Brak sesji — zaloguj się.')}</div>`; $('sess-link').textContent = '—'; $('net-fold-state').textContent = ''; return }
   ensureNetworkShell()
   const s = client.netStatus()
-  const relayHost = (s.relay.match(/dns4\/([^/]+)/) ?? s.relay.match(/\/\/([^/:]+)/) ?? [, s.relay.slice(0, 40)])[1]
+  const relayHost = relayHostOf(s.relay)
   const relayPeer = (s.relay.match(/p2p\/([^/]+)/) ?? [, ''])[1]
   const groupTopics = new Set([...groupsUI.values()].map((g) => g.room?.topic).filter(Boolean))
   const gCount = s.topics.filter((t) => groupTopics.has(t)).length
   const online = s.link === 'online' && s.connected
   const linkTxt = online ? tr('połączony') : s.link === 'reconnecting' ? 'wznawiam…' : s.link === 'offline' ? 'offline' : tr('łączę…')
   const linkCls = online ? 'ok' : s.link === 'reconnecting' ? 'away' : 'bad'
+  // The same state on the Session card and on the folded network's button.
+  $('sess-link').innerHTML = `<span class="dot ${linkCls}"></span> ${linkTxt} · ${escapeHtml(relayHostOf(s.relay))}`
+  $('net-fold-state').innerHTML = `<span class="dot ${linkCls}"></span> ${linkTxt}`
   // Failover view (3b): the candidate node list, with the live one marked. A
   // failover is simply "the active relay is not the first choice".
   const nodeName = (a: string) => loadNodes().find((n) => n.addr === a)?.name

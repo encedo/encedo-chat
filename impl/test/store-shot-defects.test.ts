@@ -55,7 +55,7 @@ test('on a phone the group header drops the cluster and the count opens the memb
 test('the packaged app does not call itself a browser where things are kept', () => {
   for (const [shell, web] of [
     ['Lokalnie (to urządzenie)', 'Lokalnie (ta przeglądarka)'],
-    ['— (klucz na tym urządzeniu)', '— (klucz w przeglądarce)'],
+    ['na tym urządzeniu (zapieczętowany)', 'w przeglądarce (zapieczętowany)'],
   ]) {
     const uses = app.split(`tr('${web}')`).length - 1
     const guarded = app.split(`tr(inAppShell ? '${shell}' : '${web}')`).length - 1

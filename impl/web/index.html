@@ -388,6 +388,14 @@
   .add-btn{width:100%;padding:9px;border:1px dashed var(--border);border-radius:8px;background:none;color:var(--muted);font-weight:500}
   /* Network tab — live read-only transport status. */
   .net-card{margin:6px 8px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+  /* Session uses the network's card, edge to edge with the section (2026-12-16). */
+  .ses-card{margin:6px 0 4px}
+  /* A folded part of Settings: the look of the Diagnostics button, with the
+     state it hides said on the button (the link state, "for the advanced"). */
+  .btn.fold{background:none;color:var(--muted);border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .btn.fold .fold-state{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn.fold.sub{margin-top:10px;padding:9px 12px;font-size:13px}
+  .btn.fold.sub .fold-state{font-size:11px}
   .net-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;font-size:13px}
   .net-row + .net-row{border-top:1px solid var(--border)}
   .net-row .k{color:var(--muted);flex-shrink:0}
@@ -2257,16 +2265,18 @@
   <aside class="drawer" id="drawer" aria-label="Ustawienia">
     <div class="d-head"><div><h2 data-i18n="Ustawienia">Ustawienia</h2><div class="d-sub" data-i18n="Sesja i transport">Sesja i transport</div></div><button class="icon-btn" id="btn-close-drawer" title="Zamknij" data-i18n-title="Zamknij">✕</button></div>
     <div class="d-section" data-i18n="Sesja">Sesja</div>
-    <div class="kv"><span class="k" data-i18n="Tożsamość">Tożsamość</span><span class="v" id="sess-id" title="Dwuklik = kopiuj klucz publiczny" data-i18n-title="Dwuklik = kopiuj klucz publiczny" style="cursor:pointer">—</span></div>
-    <div class="kv"><span class="k" data-i18n="KID (klucz w HSM)">KID (klucz w HSM)</span><span class="v" id="sess-kid">—</span></div>
-    <div class="kv" id="kv-peerid" hidden><span class="k" data-i18n="PeerId (efemeryczny)">PeerId (efemeryczny)</span><span class="v" id="sess-peerid">—</span></div>
-    <div class="kv"><span class="k" data-i18n="Historia">Historia</span><span class="v" data-i18n="brak — sesja efemeryczna">brak — sesja efemeryczna</span></div>
-    <!-- The node list and the live link status used to be a fourth tab, beside
-         three lists of PEOPLE. It is neither a list nor something you read while
-         talking, it is what this session is running on — so it belongs here,
-         under Session, and the tab strip goes back to three. -->
-    <div class="d-section" style="margin-top:22px" data-i18n="Sieć">Sieć</div>
-    <div id="net-box"></div>
+    <!-- The facts of this session in one card, the network's card design (the
+         user's call, 2026-12-16): who, where the key is, which network, whether
+         it is connected. The connection row is the one thing most people open
+         Settings to check, so it is here and not behind the network fold. -->
+    <div class="net-card ses-card">
+      <div class="net-row"><span class="k" data-i18n="Tożsamość">Tożsamość</span><span class="v" id="sess-id" title="Dwuklik = kopiuj klucz publiczny" data-i18n-title="Dwuklik = kopiuj klucz publiczny" style="cursor:pointer">—</span></div>
+      <div class="net-row"><span class="k" data-i18n="Klucz">Klucz</span><span class="v" id="sess-kid">—</span></div>
+      <div class="net-row"><span class="k" data-i18n="Sieć">Sieć</span><span class="v" id="sess-net">—</span></div>
+      <div class="net-row"><span class="k" data-i18n="Połączenie">Połączenie</span><span class="v" id="sess-link">—</span></div>
+      <div class="net-row" id="kv-peerid" hidden><span class="k" data-i18n="PeerId (efemeryczny)">PeerId (efemeryczny)</span><span class="v mono" id="sess-peerid">—</span></div>
+      <div class="net-row"><span class="k" data-i18n="Historia">Historia</span><span class="v" data-i18n="brak — sesja efemeryczna">brak — sesja efemeryczna</span></div>
+    </div>
     <!-- This replaced three profile names that named a policy the app could not
          enforce: of the seven rows in the threat-model matrix, only the
          transport is something the client decides at runtime. The rest are
@@ -2355,6 +2365,14 @@
     <div class="d-section" id="mig-section" style="margin-top:22px" data-i18n="Przeniesienie na inne urządzenie">Przeniesienie na inne urządzenie</div>
     <div class="hint" id="mig-hint" style="margin-bottom:8px" data-i18n="Zapiszesz plik z całym profilem: tożsamością, kontaktami, grupami i ustawieniami. Otwiera go to samo hasło, którym logujesz się do profilu.">Zapiszesz plik z całym profilem: tożsamością, kontaktami, grupami i ustawieniami. Otwiera go to samo hasło, którym logujesz się do profilu.</div>
     <button class="btn" id="btn-export" style="margin-top:2px;background:none;color:var(--accent);border:1px solid var(--accent)" data-i18n="Przenieś profil">Przenieś profil</button>
+    <!-- The network and its nodes, folded (the user's call, 2026-12-16): to 99%
+         of people "relay, PeerId, node list" says nothing, and the node editor
+         inside is for almost nobody, so it folds again. The button carries the
+         link state, so a broken connection shows without opening anything. -->
+    <button class="btn fold" id="btn-net-toggle" type="button" style="margin-top:22px">
+      <span data-i18n="Sieć i węzły">Sieć i węzły</span><span class="fold-state" id="net-fold-state"></span><span class="fold-chev" id="net-chev" aria-hidden="true">&#9656;</span>
+    </button>
+    <div id="net-more" hidden style="margin-top:10px"><div id="net-box"></div></div>
     <!-- Diagnostics live behind ONE button at the very bottom (the user's call,
          2026-09-14). They used to sit behind ?debug=1, which a packaged app
          cannot type, so on the desktop the section did not exist — and that is
