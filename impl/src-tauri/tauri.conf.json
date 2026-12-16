@@ -31,6 +31,9 @@
     "active": true,
     "targets": "all",
     "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
       "rpm": {
         "depends": [
           "webkit2gtk4.1",
