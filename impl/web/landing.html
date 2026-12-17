@@ -487,8 +487,9 @@
           <div class="get-row" data-os="android">
             <div class="get-os">Android</div>
             <div class="dl" id="dl-android">
+              <a href="https://play.google.com/store/apps/details?id=com.onchato.chat">Google Play</a>
               <a data-a="apk" href="https://github.com/encedo/encedo-chat/releases/latest">.apk — signed, sideload</a>
-              <span class="note">Android 14+ · Google Play: coming soon</span>
+              <span class="note">Android 14+ · free · the APK for a phone without Google Play</span>
             </div>
           </div>
           <div class="get-row" data-os="ios">
@@ -774,6 +775,7 @@ if (location.hash.startsWith('#i=')) location.replace('https://app.onchato.com/'
   var REL = 'https://github.com/encedo/encedo-chat/releases/latest'
   var APP = 'https://app.onchato.com/'
   var STORE_IOS = 'https://apps.apple.com/app/id6844982362'
+  var STORE_ANDROID = 'https://play.google.com/store/apps/details?id=com.onchato.chat'
   var MAP = {
     'deb-x64': /_amd64\.deb$/, 'deb-arm': /_arm64\.deb$/,
     'rpm-x64': /\.x86_64\.rpm$/, 'rpm-arm': /\.aarch64\.rpm$/,
@@ -812,8 +814,8 @@ if (location.hash.startsWith('#i=')) location.replace('https://app.onchato.com/'
                                     sub: 'installer · ' + (arm ? 'arm64' : 'x64') + ' · signed · updates itself' } },
     mac:     function () { return { label: 'Download for macOS', key: 'dmg',
                                     sub: '.dmg · Apple Silicon (M1 or newer) · signed & notarized' } },
-    android: function () { return { label: 'Download for Android', key: 'apk',
-                                    sub: 'signed APK · Android 14+ · Google Play: coming soon' } },
+    android: function () { return { label: 'Get it on Google Play', href: STORE_ANDROID,
+                                    sub: 'Android 14+ · free · or the signed APK below' } },
     ios:     function () { return { label: 'Download on the App Store', href: STORE_IOS,
                                     sub: 'iPhone & iPad · iOS 26+ · free' } },
   }
