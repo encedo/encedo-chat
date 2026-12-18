@@ -101,7 +101,7 @@ Beside the flags, three things run that a reader of the protocol would not guess
 |---|---|---|
 | Application | **IK — one native X25519 key, purpose=`ecdh`** — in an Encedo HEM (HSM), or as a **software profile** (password-sealed on device, `SPEC.md` §4.5 — the zero-hardware onboarding path, and the packaged clients' default by decision (2026-10-13): HEM is offered, never required, and the assurance difference is stated in `SPEC.md` S12) + contact pubkeys | permanent |
 | libp2p transport | Ephemeral PeerId | one session |
-| Discovery node | Keypair derived from the node's `--pass` seed, PeerId pinned in the compiled-in node list | permanent |
+| Discovery node | A random key in a file (`--key-file`); bs1-bs3 still derive theirs from the host name (`--pass`) until they move (`THREAT-MODELS.md` C5). PeerId pinned in the compiled-in node list and checked by the client after the Noise handshake (`net/peerpin.ts`) | permanent |
 
 Key properties (`SPEC.md` §4):
 

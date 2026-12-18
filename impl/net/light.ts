@@ -58,6 +58,7 @@ import { pipe } from 'it-pipe'
 import * as lp from 'it-length-prefixed'
 import { pushable } from 'it-pushable'
 import { PROTOCOL, T, encodePick, encodeDrop, encodePush, decodeFrame } from '../../relay/pick.mjs'
+import { pinRemote } from './peerpin.ts'
 
 export const ACK_TIMEOUT_MS = 5_000
 
@@ -273,6 +274,8 @@ export async function createLightPeer(opts: LightOpts = {}) {
     async dial(addr: any, dialOpts?: any) {
       const ma = typeof addr === 'string' ? multiaddr(addr) : addr
       const conn = await node.dial(ma, dialOpts)
+      // Before the pick stream rides it: the node is the PeerId the address names.
+      await pinRemote(conn, ma)
       const relayId = conn.remotePeer.toString()
       await adapter.attach(relayId, openStream)
       log(`light: connected to ${relayId.slice(0, 12)}... without GossipSub`)

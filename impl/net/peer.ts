@@ -14,6 +14,7 @@ import { identify } from '@libp2p/identify'
 import { privateKeyFromProtobuf } from '@libp2p/crypto/keys'
 import { gossipsub } from '@chainsafe/libp2p-gossipsub'
 import { multiaddr } from '@multiformats/multiaddr'
+import { pinRemote } from './peerpin.ts'
 
 // v5 fix: keep any ws/wss multiaddr (incl. /http-path/...) instead of exactMatch.
 const wsFilter = (addrs) => addrs.filter((ma) => /\/(wss?)(\/|$)/.test(ma.toString()))
@@ -40,8 +41,13 @@ export async function createPeer(peerKey?: Uint8Array) {
   return node
 }
 
-export function dial(node, addr, opts) {
+export async function dial(node, addr, opts) {
   // opts forwards libp2p dial options — notably `signal`, so a failover sweep can
   // put a timeout on each candidate and move on instead of stalling on a hung node.
-  return node.dial(multiaddr(addr), opts)
+  // The node must be the PeerId the address names (net/peerpin.ts says why
+  // libp2p does not check that itself); a mismatch throws, failover moves on.
+  const ma = multiaddr(addr)
+  const conn = await node.dial(ma, opts)
+  await pinRemote(conn, ma)
+  return conn
 }

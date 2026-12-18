@@ -636,6 +636,7 @@ covered by an automated test**; two-identity walkthroughs are by hand.
 | `npm run relay-load` / `-saturate` / `-flood` / `-hsrate` / `-chatload` | load/DoS toolkit |
 | `net/cli-*-test.ts` | CLI ↔ CLI scenarios |
 | `RELAY_DIR=<relay/> node net/relay-compat-test.ts` | this client (light + GossipSub) against another build's relay; CI runs it against the previous release tag's (`relay-compat`, the N-1 promise to operators) |
+| `node net/peerid-rotation-test.ts` | a node changes its PeerId under clients whose list carries old and new: running sessions fail over, fresh ones start on the new key, a client knowing only the old one is refused (`net/peerpin.ts` - libp2p 2.2.1 does not check the PeerId in the address itself) |
 | `node net/allowlist-test.ts` | a relay with `--allow-peers` against sessions with stable keys: listed devices meet and talk, an unlisted one is not let in, a removed one is dropped |
 | `node net/stun-probe.ts <host> [--bad]` | our STUN, and that it ignores everything else |
 

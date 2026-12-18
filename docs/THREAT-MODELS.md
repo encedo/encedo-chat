@@ -175,6 +175,20 @@ refused, a GossipSub message past it ignored, one inbound RPC bounded at 1 MiB
 **C4. A global passive observer** correlating traffic across links defeats
 network-level privacy. Out of scope, and stated rather than hand-waved.
 
+**C5. A node impersonated.** A client dials a node by an address that ends in
+the node's PeerId, and after the Noise handshake it checks that the key the far
+end proved IS that PeerId; a mismatch closes the connection and the client
+fails over (`net/peerpin.ts`). Until 0.8.31 that check was not made: the pinned
+libp2p (2.2.1) reads the PeerId out of the address but never hands it to
+Noise, so the PeerId in the node list was not enforced and a node's
+authenticity rested on TLS to its host name alone. TLS stays the outer layer;
+an attacker who defeats both (a certificate for the host and the node's key)
+sits where the node sits: it sees what B describes and can drop or delay, never
+content or identities. **Stated plainly:** bs1-bs3 derive their key from their
+host name (`relay/nodekey.mjs`), so anyone can compute it; they move to random
+keys, with the node list carrying old and new PeerIds side by side so that no
+client is cut off (`net/peerid-rotation-test.ts`).
+
 ### D. The peer
 
 **D1. The contact who is not who you think.** Swapping a `pub` re-aims the whole
