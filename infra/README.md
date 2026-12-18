@@ -185,7 +185,12 @@ files. Keep that proportion in mind before adding a replica — a second pinning
 host is a second place to keep in step, for a button.
 
 **Republishing the list** (the full ritual, with the release that must follow,
-is `relay/DEPLOY.md` step 9):
+is `relay/DEPLOY.md` step 9). `scripts/approve-web.mjs` does it: it adds the
+tag's `infra/nodes.json` with the flags below, pins it, puts it in the
+release's folder (`/onchato_official/<tag>/`) and stops before publishing
+anything if its CID is not the manifest's `nodes.cid` - so a new list is
+signed with `release-manifest.mjs` first and goes out with that tag's web
+approval. By hand, only if the script cannot reach the node:
 
 ```bash
 # on the store host, from a checkout of the repo

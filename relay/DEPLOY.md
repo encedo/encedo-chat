@@ -386,11 +386,14 @@ step 7 is green:
    `test/nodelist.test.ts` parses the real file and rejects a copy-paste slip
    (an address that is another node's, two entries with one id) — CI runs the
    same and goes red on `main` otherwise.
-2. Publish the new list to the IPFS store (`ipfs add` with the flags in
-   `infra/README.md`, "Republishing the list") and check that the CID it prints
-   is the one the app computes from the same bytes. Nothing in the code holds
-   that CID: the in-app "load the official list" button asks the signed release
-   manifest which CID to fetch (`SPEC.md` §5.6).
+2. Nothing to publish by hand: `approve-web.mjs` (step 5) adds the tag's list
+   to the IPFS store, pinned, and refuses if its CID is not the one the signed
+   manifest names (`infra/README.md`, "Republishing the list", has the manual
+   command for when the script cannot reach the node). Nothing in the code
+   holds that CID: the in-app "load the official list" button asks the signed
+   release manifest which CID to fetch (`SPEC.md` §5.6). Run `approve-web`
+   right after uploading the manifest - until it has run, the button asks for a
+   CID the store does not have yet.
 3. Add the node's address to the `--peers` and `--siblings` of every other
    node (step 4 of this file), so the mesh includes it and its load readings
    are believed, and note it in README → "Adding a node" (the precomputed ids
