@@ -179,9 +179,21 @@ export function nodeKey(addr: string): string {
  */
 export function loadFromItsNode(r: LoadReading, from: string | undefined, candidates: string[],
   keyOf: (addr: string) => string, now: number): boolean {
-  if (!from || r.at > now + 30_000) return false
-  const addr = candidates.find((a) => keyOf(a) === r.node)
-  return !!addr && addr.match(/\/p2p\/([^/]+)$/)?.[1] === from
+  if (r.at > now + 30_000) return false
+  return publisherAddr(r, from, candidates, keyOf) !== undefined
+}
+
+/**
+ * The candidate address the reading's publisher answers at, or undefined. A
+ * host may be listed under two PeerIds while its node changes key (the old
+ * one and the new one beside it, `net/peerid-rotation-test.ts`), so EVERY
+ * candidate of that name is asked, and the one whose PeerId published is the
+ * address that is live - the one a load move should go to.
+ */
+export function publisherAddr(r: LoadReading, from: string | undefined, candidates: string[],
+  keyOf: (addr: string) => string): string | undefined {
+  if (!from) return undefined
+  return candidates.find((a) => keyOf(a) === r.node && a.match(/\/p2p\/([^/]+)$/)?.[1] === from)
 }
 
 const fresh = (r: LoadReading | undefined, now: number): r is LoadReading =>

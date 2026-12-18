@@ -1,9 +1,12 @@
 {
   "v": 1,
-  "updated": "2026-09-14",
+  "updated": "2026-12-18",
   "nodes": [
-    { "name": "bs3.onchato.com", "addr": "/dns4/bs3.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5" },
-    { "name": "bs2.onchato.com", "addr": "/dns4/bs2.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y" },
-    { "name": "bs1.onchato.com", "addr": "/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp" }
+    { "name": "bs3.onchato.com", "addr": "/dns4/bs3.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWQeM2GkNf4XTm4ZTSjDxTCcJQHcrmmuNVDh7fJqHN8G4v", "w": 0 },
+    { "name": "bs2.onchato.com", "addr": "/dns4/bs2.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWPgf4ydq2BJzzjxNRRUtobotHZrfmq4pjqqoDT9tKforE", "w": 0 },
+    { "name": "bs1.onchato.com", "addr": "/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLr4b3cuTCXD4XmgFJrpXPp9dPrPdLMppXdtjF4nJoa2K", "w": 0 },
+    { "name": "bs3.onchato.com", "addr": "/dns4/bs3.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5", "w": 1 },
+    { "name": "bs2.onchato.com", "addr": "/dns4/bs2.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y", "w": 1 },
+    { "name": "bs1.onchato.com", "addr": "/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp", "w": 1 }
   ]
 }

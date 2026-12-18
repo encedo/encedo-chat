@@ -22,7 +22,7 @@ import { dhFromEcdh } from './x25519.ts'
 import { createPeer, dial } from '../net/peer.ts'
 import { createLightPeer } from '../net/light.ts'
 import { protoWireOn, wlog } from './protolog.ts'
-import { loginChoice, rebalanceChoice, nodeKey, loadFromItsNode, HOT, LOAD_STALE_MS, type LoadReading } from './nodepick.ts'
+import { loginChoice, rebalanceChoice, nodeKey, loadFromItsNode, publisherAddr, HOT, LOAD_STALE_MS, type LoadReading } from './nodepick.ts'
 import { LOAD_TOPIC, decodeLoad } from '../../relay/load.mjs'
 import { origin, unwrap } from './origin.ts'
 import { attachWebRTC, type WebRTCPlane } from '../net/webrtc-plane.ts'
@@ -1095,6 +1095,9 @@ export async function startSession(id: Identity, opts: SessionOpts): Promise<Cli
   if (opts.loadBalance) {
     const keyOf = opts.nodeKeyOf ?? nodeKey
     const loads = new Map<string, LoadReading>()
+    // Which address of a node its readings came from: with a host listed under
+    // its old and new PeerId, that is the one that answers (nodepick.ts).
+    const liveAddr = new Map<string, string>()
     const weights = new Map(Object.entries(opts.nodeWeights ?? {}))
     let hotSince: number | null = null
     let lastMove = 0
@@ -1109,11 +1112,16 @@ export async function startSession(id: Identity, opts: SessionOpts): Promise<Cli
     node.services.pubsub.addEventListener('message', (evt: any) => {
       if (evt.detail?.topic !== LOAD_TOPIC) return
       const r = decodeLoad(evt.detail.data)
-      if (r && loadFromItsNode(r, evt.detail.from?.toString?.(), candidates, keyOf, Date.now())) loads.set(r.node, r)
+      const from = evt.detail.from?.toString?.()
+      if (r && loadFromItsNode(r, from, candidates, keyOf, Date.now())) {
+        loads.set(r.node, r)
+        liveAddr.set(r.node, publisherAddr(r, from, candidates, keyOf)!)
+      }
     })
     node.services.pubsub.subscribe(LOAD_TOPIC)
     const moveTo = async (key: string, why: string) => {
-      const addr = candidates.find((a) => keyOf(a) === key)
+      const addr = (liveAddr.get(key) && candidates.includes(liveAddr.get(key)!) ? liveAddr.get(key) : undefined)
+        ?? candidates.find((a) => keyOf(a) === key)
       if (!addr || addr === activeRelay || closed) return
       lastMove = Date.now()
       log(`load: moving ${keyOf(activeRelay)} -> ${key} (${why})`)

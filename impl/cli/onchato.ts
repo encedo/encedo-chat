@@ -39,6 +39,7 @@ import { Hub, type HubEvent, APP_ORIGIN, APP_PATH, setAppAddress, setRingUrl, RI
 import { NET } from './network.ts'
 import { RingDesk, RING_TEXT, type RingResult } from './ring.ts'
 import { builtinNetwork, networkById, bindingOf, setBinding, nodesKey, softBindingKey, hemBindingKey } from '../lib/activenet.ts'
+import { withPublished } from '../lib/nodelist.ts'
 import { openEnvelope, registerNetwork, rootFingerprint, parseNetworkPointer, fetchPointed, loadRegistry } from '../lib/netprofile.ts'
 import { setStoreOrigins } from '../net/ipfs.ts'
 import { serve, connectDaemon, ask, lineReader, socketPath } from './daemon.ts'
@@ -110,7 +111,9 @@ async function peerKeyOf(kv: FileKV, base: Uint8Array | null, names: Names): Pro
 
 function relayList(kv: FileKV): string[] {
   try {
-    const mine = JSON.parse(kv.get(nodesKey(ACTIVE)) ?? 'null')
+    const saved = JSON.parse(kv.get(nodesKey(ACTIVE)) ?? 'null')
+    // A node that changed its key gets its new address beside the old one (lib/nodelist.ts).
+    const mine = Array.isArray(saved) ? withPublished(saved.filter((n: any) => typeof n?.addr === 'string'), ACTIVE.nodes) : null
     const on = Array.isArray(mine) ? mine.filter((n: any) => n?.enabled !== false && typeof n?.addr === 'string').map((n: any) => n.addr) : []
     if (on.length) return on
   } catch {}

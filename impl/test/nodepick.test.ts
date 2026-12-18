@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pickFirst, orderFrom, loadFromItsNode } from '../lib/nodepick.ts'
+import { pickFirst, orderFrom, loadFromItsNode, publisherAddr } from '../lib/nodepick.ts'
 
 const N = (addr: string, w?: number) => (w === undefined ? { addr } : { addr, w })
 
@@ -158,4 +158,24 @@ test('a load reading is believed only from the node it names, and not from the f
   assert.equal(loadFromItsNode({ ...r, node: 'bs9' }, BS1, cands, nodeKey, now), false, 'a node we do not dial')
   assert.equal(loadFromItsNode({ ...r, at: now + 31_000 }, BS1, cands, nodeKey, now), false, 'dated ahead of our clock')
   assert.equal(loadFromItsNode({ ...r, at: now + 29_000 }, BS1, cands, nodeKey, now), true, 'within a round of skew')
+})
+
+test('a host listed under its old and new PeerId: a reading counts from either, and names the live address', () => {
+  // While a node changes its key the list carries both (net/peerid-rotation-test.ts).
+  // Before the switch the node publishes under the old PeerId, after it under
+  // the new one; either way the reading is the node's own, and a load move must
+  // go to the address that actually answers.
+  const OLD = '12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp'
+  const NEW = '12D3KooWLr4b3cuTCXD4XmgFJrpXPp9dPrPdLMppXdtjF4nJoa2K'
+  const BS2 = '12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y'
+  const at = (id: string, host = 'bs1') => `/dns4/${host}.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/${id}`
+  const cands = [at(NEW), at(BS2, 'bs2'), at(OLD)]
+  const now = 1_000_000
+  const r = { node: 'bs1', pct: 10, at: now }
+  assert.equal(loadFromItsNode(r, OLD, cands, nodeKey, now), true, 'before the switch: the old key, listed second')
+  assert.equal(loadFromItsNode(r, NEW, cands, nodeKey, now), true, 'after the switch: the new key')
+  assert.equal(publisherAddr(r, OLD, cands, nodeKey), at(OLD))
+  assert.equal(publisherAddr(r, NEW, cands, nodeKey), at(NEW))
+  assert.equal(loadFromItsNode(r, BS2, cands, nodeKey, now), false, 'bs2 still may not speak for bs1')
+  assert.equal(publisherAddr(r, BS2, cands, nodeKey), undefined)
 })

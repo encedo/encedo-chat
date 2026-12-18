@@ -82,7 +82,7 @@ import { unwrapBlob } from '../../lib/fileenvelope.ts'
 import { beginSave, browserSaveEnv, SaveShort, type SaveEnv, type SaveSink } from '../../lib/saveas.ts'
 import { newInboxSecret, inboxSecretBytes } from '../../lib/invite.ts'
 import { cidMatches, isVerifiableCid } from '../../lib/cid.ts'
-import { parseNodeList } from '../../lib/nodelist.ts'
+import { parseNodeList, withPublished } from '../../lib/nodelist.ts'
 import type { FileEnv, AlbumRef } from '../../lib/envelope.ts'
 import { dotFor } from '../../lib/dotstate.ts'
 import { nextPresenceFilter, presenceKeeps, type PresenceFilter } from '../../lib/presencefilter.ts'
@@ -191,7 +191,9 @@ const DEFAULT_NODES: NodeEntry[] = ACTIVE.nodes
 /** The floor under every dial: the first published node. */
 const RELAY = DEFAULT_NODES[0].addr
 function loadNodes(): NodeEntry[] {
-  try { const v = JSON.parse(localStorage.getItem(nodesKey(ACTIVE)) || 'null'); if (Array.isArray(v) && v.length) return v } catch {}
+  // A saved list keeps the person's choices; a node that changed its key gets
+  // its new address beside the old one (lib/nodelist.ts withPublished).
+  try { const v = JSON.parse(localStorage.getItem(nodesKey(ACTIVE)) || 'null'); if (Array.isArray(v) && v.length) return withPublished(v, ACTIVE.nodes) } catch {}
   return DEFAULT_NODES.map((n) => ({ ...n }))
 }
 function saveNodes(list: NodeEntry[]) { try { localStorage.setItem(nodesKey(ACTIVE), JSON.stringify(list)) } catch {} }
