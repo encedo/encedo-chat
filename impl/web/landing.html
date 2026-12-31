@@ -4,7 +4,7 @@
 <meta charset="utf-8">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%2210%22%20style%3D%22color%3A%2335c99e%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cstyle%3E%40media%20(prefers-color-scheme%3Alight)%7B%3Aroot%7Bcolor%3A%230f6b57%7D%7D%3C%2Fstyle%3E%3Cpath%20stroke-width%3D%228%22%20d%3D%22M38.8%2019.6V42m0%2020.8v22.4m22.4-65.6v19.2C50%2043.6%2050%2061.2%2061.2%2066v19.2%22%2F%3E%3C%2Fsvg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>onchato — messages that leave nothing behind</title>
+<title>onchato — messages that leave nothing behind, post-quantum</title>
 <meta name="description" content="Peer-to-peer encrypted chat. Post-quantum from the first handshake, no accounts, no message store, and a network you can run yourself on one small VPS.">
 <meta name="color-scheme" content="light dark">
 <style>
@@ -134,6 +134,15 @@
      width guarantees the overflow this is here to prevent. */
   @media (max-width: 620px) { h1 br { display: none; } }
   h1 .soft { color: var(--muted); }
+  .lead2 {
+    font-family: var(--mono); font-weight: 600; letter-spacing: -.02em;
+    font-size: clamp(1.2rem, 3.2vw, 1.85rem); line-height: 1.2;
+    color: var(--live); margin: 26px 0 0; max-width: 42ch; text-wrap: balance;
+  }
+  .lead2 span {
+    display: block; margin-top: 10px; font-family: var(--sans); font-weight: 400;
+    letter-spacing: 0; font-size: 17px; line-height: 1.45; color: var(--muted); max-width: 62ch; text-wrap: wrap;
+  }
   .lede { max-width: 60ch; margin: 26px 0 0; font-size: 19px; color: var(--muted); }
   .lede strong { color: var(--ink); font-weight: 600; }
 
@@ -317,13 +326,17 @@
         <h1>Messages that leave<br>
           nothing behind.<br>
           <span class="soft">Not even with us.</span></h1>
+        <!-- The second lead. Worded for confidentiality on purpose: the content
+             is X25519 + ML-KEM-768 hybrid, the identity check is still classical
+             (RATIONALE.md section 13), so "fully post-quantum" would be untrue. -->
+        <p class="lead2">Post-quantum from the first handshake.
+          <span>What is recorded today stays unreadable when quantum computers arrive.</span></p>
         <p class="lede">
           Closer to a whisper than to a letter. A letter is stored, copied and filed on
           its way; a whisper goes <strong>straight between two people who are both
           there</strong> — and passes through nobody.
           onchato has <strong>no message store</strong> — not encrypted, not anywhere.
-          Your key lives in your hardware module or sealed in your browser, and every
-          handshake has been post-quantum since the first line of code.
+          Your key lives in your hardware module or sealed in your browser.
         </p>
         <!-- Without the script this is the whole offer: the browser app and the
              self-host. The script below swaps the first button for the visitor's
