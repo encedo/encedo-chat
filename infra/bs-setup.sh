@@ -434,6 +434,9 @@ else
   say "== 8. certificate + nginx"
   run "$SUDO certbot certonly --webroot -w /var/www/html -d $HOST --agree-tos --register-unsafely-without-email --non-interactive --deploy-hook 'systemctl reload nginx'"
   run "$SUDO install -m 644 $REPO/infra/nginx/relay-limits.conf /etc/nginx/conf.d/relay-limits.conf"
+  # The site includes both (TLS 1.3, HSTS), from the same clone as the template.
+  run "$SUDO install -D -m 644 $TEMPLATE_REPO/infra/nginx/onchato-tls.conf /etc/nginx/snippets/onchato-tls.conf"
+  run "$SUDO install -D -m 644 $TEMPLATE_REPO/infra/nginx/onchato-hsts.conf /etc/nginx/snippets/onchato-hsts.conf"
   # Two nginx connections per client: the stock 768 is a ~380-client ceiling.
   run "$SUDO sed -i -E 's/worker_connections [0-9]+;/worker_connections 4096;/' /etc/nginx/nginx.conf"
   run "grep -q worker_rlimit_nofile /etc/nginx/nginx.conf || $SUDO sed -i -E 's/^(worker_processes [^;]+;)/\\1\\nworker_rlimit_nofile 8192;/' /etc/nginx/nginx.conf"

@@ -287,6 +287,9 @@ because the site includes them.
 ```bash
 cd /opt/github/encedo-chat
 sudo cp infra/nginx/relay-limits.conf /etc/nginx/conf.d/relay-limits.conf
+# TLS 1.3 + HSTS, included by the site (infra/nginx/onchato-tls.conf says why)
+sudo install -D -m 644 infra/nginx/onchato-tls.conf  /etc/nginx/snippets/onchato-tls.conf
+sudo install -D -m 644 infra/nginx/onchato-hsts.conf /etc/nginx/snippets/onchato-hsts.conf
 # geoblock: files, the first list, the weekly timer (bs-setup.sh step 7b does the same)
 sudo install -d -m 755 /var/lib/onchato/geoip /var/www/onchato-geo
 sudo install -m 644 infra/geoip/unavailable.html /var/www/onchato-geo/__onchato_unavailable.html

@@ -46,6 +46,45 @@ Two more traps on the same host:
   reports nothing. `grep emerg /var/log/nginx/error.log` after every reload
   that touches a zone, and the same when reverting one.
 
+## TLS — one snippet for every onchato server
+
+Every onchato HTTPS server (the four in `onchato.com`, `relay-node.conf`, the
+Docker node's sites) includes `onchato-tls.conf` at server level, installed as
+`/etc/nginx/snippets/onchato-tls.conf`, in place of certbot's
+`options-ssl-nginx.conf`. It sets **TLS 1.3 only** and **HSTS for one year**
+(this host only, no `includeSubDomains`, no preload), and deliberately names no
+key-exchange group: OpenSSL 3.5 offers the post-quantum hybrid X25519MLKEM768
+first by default, OpenSSL 3.0 (Ubuntu 22.04/24.04) falls back to X25519 - naming
+the hybrid there would stop nginx. The same file therefore turns the
+post-quantum exchange on by itself when a node moves to an OpenSSL 3.5 system.
+
+`add_header` does not inherit into a location with an `add_header` of its own,
+so the server-level HSTS is lost there: **every such location includes
+`onchato-hsts.conf`** (the header alone). A new location with its own headers
+needs that line too, or it answers without HSTS. Check from outside after a
+change: `curl -sI https://<host>/<path> | grep -i strict`, and
+`openssl s_client -connect <host>:443 -tls1_2` must fail.
+
+Install both before `nginx -t` on any box that serves these files:
+
+```bash
+sudo install -D -m 644 infra/nginx/onchato-tls.conf  /etc/nginx/snippets/onchato-tls.conf
+sudo install -D -m 644 infra/nginx/onchato-hsts.conf /etc/nginx/snippets/onchato-hsts.conf
+```
+
+The company sites that share bs1 and bs2 (encedo.com, docs, rkv.pl, status, …)
+are not in this repository; they include a host-local `encedo-tls.conf` (TLS
+1.2 + 1.3, ECDHE + AEAD only, the same HSTS).
+
+⚠️ **On a shared address the DEFAULT server decides the TLS versions and
+ciphers for every name.** nginx picks the virtual server by SNI only after
+OpenSSL has chosen the version and the cipher list, so an `ssl_protocols
+TLSv1.3` in a non-default server narrows nothing (measured 2026-12-31 on nginx
+1.24, 1.28 and 1.29 - a newer nginx does not fix it). Where onchato has the
+address to itself (bs3, a Docker node) it is TLS 1.3 only; on bs1 and bs2, which
+share theirs with the company sites, the onchato names answer TLS 1.2 + 1.3 with
+whatever the default server allows. Check from outside, never from the file.
+
 ## The relay nodes (bs2, bs3, …) — two more files
 
 A relay-only box does not get a copy of `onchato.com`; it gets

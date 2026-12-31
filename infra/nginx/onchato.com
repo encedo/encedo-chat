@@ -72,8 +72,7 @@ server {
 
     ssl_certificate     /etc/letsencrypt/live/onchato.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/onchato.com/privkey.pem;
-    include /etc/letsencrypt/options-ssl-nginx.conf;
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    include snippets/onchato-tls.conf;
 
     root /opt/github/encedo-chat/impl/web/dist;
     index index.html;
@@ -84,6 +83,7 @@ server {
     # infra/well-known/security.txt. Alias, nie try_files w dist/ -- plik ma żyć
     # niezależnie od buildu webappki (dist/ jest czyszczony przy każdym deployu).
     location = /.well-known/security.txt {
+        include snippets/onchato-hsts.conf;
         alias /opt/github/encedo-chat/infra/well-known/security.txt;
         default_type text/plain;
         add_header Cache-Control "max-age=86400";
@@ -92,6 +92,7 @@ server {
     # jedyne miejsce, które przestaje serwować aplikację. Nagłówki są POWTÓRZONE
     # świadomie: add_header nie dziedziczy się do bloku, który ma własne.
     location = / {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
@@ -110,12 +111,14 @@ server {
     # musi pytać, czy się zmienił — inaczej czytelnik zostaje z wersją sprzed
     # wydania i nie ma jak się o tym dowiedzieć.
     location = /how {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
         try_files /how.html =404;
     }
     location = /how.html {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
@@ -124,12 +127,14 @@ server {
 
     # ── /privacy — polityka prywatności (po angielsku, jak landing), budowa jak /how ──
     location = /privacy {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
         try_files /privacy.html =404;
     }
     location = /privacy.html {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
@@ -138,12 +143,14 @@ server {
 
     # ── /terms — regulamin (po angielsku), budowa jak /privacy ──
     location = /terms {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
         try_files /terms.html =404;
     }
     location = /terms.html {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
@@ -173,6 +180,7 @@ server {
     # czyli z innego originu — stąd CORS i CORP. Bez cache: nowe wydanie ma
     # być widoczne od razu, a plik jest mały.
     location ^~ /release/ {
+        include snippets/onchato-hsts.conf;
         alias /var/lib/onchato/release/;
         default_type application/json;
         add_header Access-Control-Allow-Origin  "*" always;
@@ -181,12 +189,14 @@ server {
     }
 
     location = /chat/dist.tar.gz {
+        include snippets/onchato-hsts.conf;
         alias /opt/github/encedo-chat/impl/web/dist.tar.gz;
         default_type application/gzip;
         add_header Cache-Control "no-cache";
     }
 
     location = /f {
+        include snippets/onchato-hsts.conf;
         # CORS, bo paczka (Tauri/Android) NIE jest serwowana z tego origin.
         # Ładuje bundle z tauri://localhost, więc upload jest dla niej
         # cross-origin: bez tych nagłówków nginx odpowiada poprawnie, a
@@ -243,6 +253,7 @@ server {
     # bajt, czyli bylby to zwykly hosting z dodatkowym krokiem. Prefiks pomija
     # dopiero nasz klient przy deszyfrowaniu (impl/lib/fileenvelope.ts).
     location ~ ^/f/(?<cid>[A-Za-z0-9]+)$ {
+        include snippets/onchato-hsts.conf;
         # Jak wyżej: pobranie pliku w paczce to żądanie z innego origin. GET bez
         # własnych nagłówków nie robi preflightu, ale odpowiedź i tak musi się
         # przedstawić, inaczej fetch dostaje błąd zamiast bajtów.
@@ -274,6 +285,7 @@ server {
     }
 
     location = /feedback {
+        include snippets/onchato-hsts.conf;
         # Formularz „💬 Feedback” z aplikacji → infra/feedback/feedback.mjs
         # (127.0.0.1:9201, jedna linia JSONL na zgłoszenie). CORS z tego
         # samego powodu co /f: paczka (Tauri/Android) wysyła z tauri://localhost.
@@ -302,6 +314,7 @@ server {
     }
 
     location = /ring {
+        include snippets/onchato-hsts.conf;
         # Dzwonek (SPEC 7.6) → infra/ring/ring.mjs (127.0.0.1:9203): otwiera
         # przepustkę kluczem brokera i podaje notkę do FCM. Nie wie, kto dzwoni
         # ani do kogo; nic nie zapisuje. CORS jak /feedback (tauri://localhost).
@@ -332,6 +345,7 @@ server {
 
     # zahashowane bundle: nazwa zmienia się z treścią → cache na zawsze
     location ~* \.bundle\.js$ {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "public, max-age=31536000, immutable";
@@ -346,6 +360,7 @@ server {
 
     # index.html + reszta: zawsze rewaliduj → deploy łapany natychmiast
     location / {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
@@ -387,14 +402,14 @@ server {
 
     ssl_certificate     /etc/letsencrypt/live/app.onchato.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/app.onchato.com/privkey.pem;
-    include /etc/letsencrypt/options-ssl-nginx.conf;
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    include snippets/onchato-tls.conf;
 
     root /opt/github/encedo-chat/impl/web/dist;
 
     # Aplikacja stoi na "/" (CANONICAL_PATH w app.ts). Nagłówki powtórzone w
     # każdym bloku świadomie: add_header się nie dziedziczy.
     location = / {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
@@ -402,6 +417,7 @@ server {
     }
 
     location ~* \.bundle\.js$ {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "public, max-age=31536000, immutable";
@@ -416,6 +432,7 @@ server {
 
     # Pozostałe pliki builda (ikony itp.); nieznany adres wraca do aplikacji.
     location / {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
@@ -446,12 +463,12 @@ server {
 
     ssl_certificate     /etc/letsencrypt/live/onchato.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/onchato.com/privkey.pem;
-    include /etc/letsencrypt/options-ssl-nginx.conf;
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    include snippets/onchato-tls.conf;
 
     root /opt/github/encedo-chat/impl/web/dist;
 
     location = / {
+        include snippets/onchato-hsts.conf;
         add_header Cross-Origin-Opener-Policy   "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
         add_header Cache-Control "no-cache";
@@ -491,8 +508,7 @@ server {
     include snippets/onchato-geoblock.conf;
     ssl_certificate /etc/letsencrypt/live/bs1.onchato.com/fullchain.pem; # managed by Certbot
     ssl_certificate_key /etc/letsencrypt/live/bs1.onchato.com/privkey.pem; # managed by Certbot
-    include /etc/letsencrypt/options-ssl-nginx.conf;
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    include snippets/onchato-tls.conf;
 
     # WebSocket relay — bez COOP/COEP, to nie przeglądarka
     location /relay {
@@ -514,6 +530,7 @@ server {
 
     # health check — opcjonalnie
     location /health {
+        include snippets/onchato-hsts.conf;
         return 200 "bs1 ok\n";
         add_header Content-Type text/plain;
         # Kotwica zegara (SPEC.md 5.4): aplikacja czyta Date z tej odpowiedzi

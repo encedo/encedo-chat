@@ -1,6 +1,8 @@
 *
 !infra/nginx/relay-node.conf
 !infra/nginx/relay-limits.conf
+!infra/nginx/onchato-tls.conf
+!infra/nginx/onchato-hsts.conf
 !node/nginx/onchato-extra-profile.conf
 !node/nginx/start.sh
 !node/nginx/home-site.conf
