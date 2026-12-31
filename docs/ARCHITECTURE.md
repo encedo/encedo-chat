@@ -16,7 +16,7 @@ Status: **design of record for a shipping product** (onchato 0.7.x: web at `app.
 | Claim | Shipped and measured | Roadmap |
 |---|---|---|
 | HSM-anchored identity | the IK never leaves the HEM; every new session, topic and Announce needs a device call; a stolen unlocked client lives at most one lifetime (4–8 h) | enrollment by attestation |
-| PQ confidentiality | EH-2 is X25519 + ML-KEM-768; TLS to the HEM is X25519MLKEM768; recorded traffic needs both broken. TLS to the nodes is 1.3 only and offers X25519MLKEM768 where the node's OpenSSL has it (3.5; `infra/nginx/README.md`) | bs2: OpenSSL 3.0 until it moves to Ubuntu 26.04 (bs1 moved 2026-12-31) |
+| PQ confidentiality | EH-2 is X25519 + ML-KEM-768; TLS to the HEM is X25519MLKEM768; recorded traffic needs both broken. TLS to the nodes is 1.3 only and offers X25519MLKEM768 where the node's OpenSSL has it (3.5; `infra/nginx/README.md`) | — |
 | PQ post-compromise security | the hybrid ratchet: every fourth DH step, or every 30 minutes, mixes an ML-KEM-768 secret into the root (`SPEC.md` §7.2) | — |
 | Hardened tier | `core-rs`: in a browser a WASM module (keys out of the JS heap, same realm); in the Tauri shells native in the host process (keys outside the webview) since 0.7.31, driven through Tauri's command dispatch by CI (`native-ipc`), the webview transport checked on devices by hand (S1, S5) | the HEM client and the identity backend in the host as well |
 | Relay-blind plane | none: the node sees every client's address; direct is peer-to-peer and opt-in | circuit-relay-v2 streams, blocked on libp2p v3 |
