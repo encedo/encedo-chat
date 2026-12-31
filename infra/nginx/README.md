@@ -74,16 +74,17 @@ sudo install -D -m 644 infra/nginx/onchato-hsts.conf /etc/nginx/snippets/onchato
 
 The company sites that share bs1 and bs2 (encedo.com, docs, rkv.pl, status, …)
 are not in this repository; they include a host-local `encedo-tls.conf` (TLS
-1.2 + 1.3, ECDHE + AEAD only, the same HSTS).
+1.3 only, the same HSTS).
 
 ⚠️ **On a shared address the DEFAULT server decides the TLS versions and
 ciphers for every name.** nginx picks the virtual server by SNI only after
 OpenSSL has chosen the version and the cipher list, so an `ssl_protocols
 TLSv1.3` in a non-default server narrows nothing (measured 2026-12-31 on nginx
-1.24, 1.28 and 1.29 - a newer nginx does not fix it). Where onchato has the
-address to itself (bs3, a Docker node) it is TLS 1.3 only; on bs1 and bs2, which
-share theirs with the company sites, the onchato names answer TLS 1.2 + 1.3 with
-whatever the default server allows. Check from outside, never from the file.
+1.24, 1.28 and 1.29 - a newer nginx does not fix it). So on bs1 and bs2, which
+share their address with the company sites, TLS 1.3 holds only because those
+sites are TLS 1.3 too (`encedo-tls.conf`, and `ssl_protocols TLSv1.3` in
+`nginx.conf`) - re-allowing 1.2 for one company site re-allows it for every
+onchato name on the host. Check from outside, never from the file.
 
 ## The relay nodes (bs2, bs3, …) — two more files
 
