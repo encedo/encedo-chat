@@ -184,10 +184,15 @@ Noise, so the PeerId in the node list was not enforced and a node's
 authenticity rested on TLS to its host name alone. TLS stays the outer layer;
 an attacker who defeats both (a certificate for the host and the node's key)
 sits where the node sits: it sees what B describes and can drop or delay, never
-content or identities. **Stated plainly:** bs1-bs3 derive their key from their
-host name (`relay/nodekey.mjs`), so anyone can compute it; they move to random
-keys, with the node list carrying old and new PeerIds side by side so that no
-client is cut off (`net/peerid-rotation-test.ts`).
+content or identities. **Stated plainly:** until 2027-01-01 bs1-bs3 derived
+their key from their host name, so anyone could compute it; they now run on
+random keys (`--key-file`, `relay/nodekey.mjs`). The node list of 0.8.31
+carries the old PeerIds beside the new ones, so the switch cut no client off
+(`net/peerid-rotation-test.ts`) - and for as long as a client holds that list,
+the old, computable keys are still accepted: an attacker with a certificate
+for the host name can stand in for the node under its old PeerId. A client
+older than 0.8.31 checks no PeerId at all and rests on TLS alone. The release
+that drops the old entries closes the first; updating closes the second.
 
 ### D. The peer
 

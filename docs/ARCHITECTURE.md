@@ -50,7 +50,7 @@ Positioning: dual-use secure messenger (private, commercial, military / critical
 - **Role: discovery + signaling + the ciphertext fallback content path.** Since 0.6.24 a client is a **light client** by default: one stream to its node, `/onchato/pick/1` (PICK/DROP a topic, PUSH bytes, DELIVER back — `SPEC.md` §11.4/§13), and GossipSub runs between the nodes only; `?light=0` makes a client a full GossipSub peer again. What the node carries for a client: rendezvous, handshake frames, and — where the direct plane is not in use, for groups always — sealed content as opaque bytes. The node never sees plaintext or keys.
 - **Policy at the edge (since 0.7.4):** nginx answers every onchato path, and the STUN responder stays silent, for addresses geolocated in sanctioned countries (HTTP 451 — the list is `infra/geoip/`, built weekly from DB-IP Country Lite), and drops connections from an operator-kept **abuse list** of addresses, networks and ASNs (444; the list lives outside the repo and is pushed to the nodes with `infra/geoip/onchato-block`). The client probes `/health` on up to three nodes and turns a 451 into "not available in your region" (`lib/regioncheck.ts`). This is an operator decision about who the main network serves, not a protocol property: a self-hosted network carries none of it.
 - Stateless beyond their identity key. A Docker image of the **node** for one-command self-hosting ships: `node/` (Dockerfile, `compose.yaml`) and `onchato-setup.sh`, attached to every release, bring up the relay, STUN, a TLS certificate and, if wanted, a file store on one VPS (`docs/OPERATOR.md`); the systemd recipe in `relay/README.md` remains for bs1–bs3. (The `Dockerfile` at the repo root is the **CLI** image, not the node's.)
-- Node identity: deterministic from the `--pass` seed — the pass is the hostname by convention, so a node's PeerId (and the multiaddr clients will carry) is derivable on a laptop before the machine exists.
+- Node identity: a random key the relay makes at its first start (`--key-file`, `relay/nodekey.mjs`); the PeerId, and so the multiaddr clients will carry, is read off the node's log and the key is kept off the node as well. Until 2027-01-01 bs1–bs3 derived theirs from the host name (`--pass`), which anyone could compute.
 - Topic management: a large limit + **TTL eviction** (a topic with no traffic for `--idle-ttl` is dropped; heartbeats keep live rooms perpetually fresh) — per-pair daily rooms mean many short-lived topics.
 - Two operational lessons that are now configuration, not choice (`relay/README.md`): GossipSub's IP-colocation scoring is **off** (behind the proxy every client arrives from loopback — the penalty graylisted the whole user base), and libp2p's per-host inbound limits are raised, replaced by per-real-IP `limit_conn`/`limit_req` at nginx.
 - **Load announcements:** each node publishes `{ v, n, pct, at }` on a constant topic shaped like a room topic (so it is not a marker), `pct = max(connections/limit, topics/limit)`; a node replays the others' latest to a client as it joins. That is what the client's node choice below reads.
@@ -61,7 +61,7 @@ Positioning: dual-use secure messenger (private, commercial, military / critical
 The relay is one process with everything optional off by default; a node is turned into a production node by its systemd unit (`relay/onchato-relay.service`), which is the one place the numbers live. The three nodes run, in effect:
 
 ```
-node relay.mjs --port 9001 --pass <node>.onchato.com --host <node>.onchato.com
+node relay.mjs --port 9001 --key-file /var/lib/onchato/relay/node.key --host <node>.onchato.com
   --peers <the other two, /dns4/<node>/tcp/443/wss/...> --v6-port 9002 --v6-host <public IPv6> --siblings <the other two>
   --local-topics-only --leaf-announce --pick --announce-load
   --max-connections 400 --max-topics 1600 --max-topics-per-peer 150
@@ -101,7 +101,7 @@ Beside the flags, three things run that a reader of the protocol would not guess
 |---|---|---|
 | Application | **IK — one native X25519 key, purpose=`ecdh`** — in an Encedo HEM (HSM), or as a **software profile** (password-sealed on device, `SPEC.md` §4.5 — the zero-hardware onboarding path, and the packaged clients' default by decision (2026-10-13): HEM is offered, never required, and the assurance difference is stated in `SPEC.md` S12) + contact pubkeys | permanent |
 | libp2p transport | Ephemeral PeerId | one session |
-| Discovery node | A random key in a file (`--key-file`); bs1-bs3 still derive theirs from the host name (`--pass`) until they move (`THREAT-MODELS.md` C5). PeerId pinned in the compiled-in node list and checked by the client after the Noise handshake (`net/peerpin.ts`) | permanent |
+| Discovery node | A random key in a file (`--key-file`), bs1-bs3 included since 2027-01-01 (`THREAT-MODELS.md` C5). PeerId pinned in the compiled-in node list and checked by the client after the Noise handshake (`net/peerpin.ts`) | permanent |
 
 Key properties (`SPEC.md` §4):
 

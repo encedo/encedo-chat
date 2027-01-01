@@ -97,7 +97,7 @@ There is no prekey server, directory service or message relay for text. The cent
 | **GK** | X25519 | admin: a keypair in the identity backend; member: the `GK_pub` entry | group lifetime | group marker and roster MAC (§8) |
 | `emp_pub` | X25519 public value | localStorage, plain | per profile | the device half of the §10 cache base |
 | libp2p PeerId | Ed25519 (libp2p) | client RAM | one app start | transport only; unlinked to IK |
-| Node key | Ed25519 (libp2p) | derived from the node's `--pass` seed | permanent | node identity, pinned in the node list (§5.6) |
+| Node key | Ed25519 (libp2p) | random seed in the node's key file (`--key-file`), made at its first start | permanent | node identity, pinned in the node list (§5.6) |
 
 ### 4.1 Key per purpose
 
