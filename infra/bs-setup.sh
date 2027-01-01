@@ -213,6 +213,14 @@ if [ "$MODE" = check ]; then
   fi
   [ -z "$(ls /etc/systemd/system/onchato-relay.service.d 2>/dev/null)" ] && ok "no drop-in overriding the unit" \
     || warn "a drop-in overrides the unit: /etc/systemd/system/onchato-relay.service.d"
+  # Memory reserve: the unit's MemoryMin and the slice's, as the template says.
+  wmin=$(render_unit | sed -n 's/^MemoryMin=//p')
+  rmin=$(systemctl show -p MemoryMin --value onchato-relay 2>/dev/null)
+  smin=$(systemctl show -p MemoryMin --value system.slice 2>/dev/null)
+  want_b=$(numfmt --from=iec "${wmin:-0}" 2>/dev/null || echo 0)
+  [ "$rmin" = "$want_b" ] && ok "relay MemoryMin $wmin (template)" || warn "relay MemoryMin is '$rmin' bytes (template: ${wmin:-none})"
+  [ "${smin:-0}" -ge "$want_b" ] 2>/dev/null && ok "system.slice reserves $smin bytes (relay's MemoryMin takes effect)" \
+    || warn "system.slice MemoryMin is '${smin:-0}' -- the relay's reserve has no effect (infra/systemd/system.slice.d/onchato-relay.conf)"
   if $SUDO test -f "$KEY_FILE"; then
     km=$($SUDO stat -c '%U %a' "$KEY_FILE")
     [ "$km" = "www-data 600" ] && ok "key file $KEY_FILE (www-data, 600)" || warn "key file $KEY_FILE is '$km' (want www-data 600)"
@@ -368,6 +376,8 @@ run "$SUDO install -d -m 700 -o www-data -g www-data $(dirname "$KEY_FILE")"
 unit=$(render_unit)
 printf '%s\n' "$unit" | grep -qE '^(ExecStart|Description)=.*<' && die "template left unfilled fields -- check the node table"
 printf '%s\n' "$unit" | put /etc/systemd/system/onchato-relay.service
+# MemoryMin in the unit needs the same reserve on its parent slice (the file says why).
+run "$SUDO install -D -m 644 $REPO/infra/systemd/system.slice.d/onchato-relay.conf /etc/systemd/system/system.slice.d/onchato-relay.conf"
 run "$SUDO systemctl daemon-reload"
 run "$SUDO systemctl enable -q --now onchato-relay"
 # The PeerId follows from the key the relay has just made: read it off the log.

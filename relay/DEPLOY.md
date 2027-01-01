@@ -148,6 +148,7 @@ sudo install -d -m 700 -o www-data -g www-data /var/lib/onchato/relay   # the re
 sed -E "/^(ExecStart|Description)=/{s|<NODE>|$NODE|g; s|<V6>|$V6|; s|<PEERS>|$PEERS|; s|<SIBLINGS>|$SIBLINGS|; s|<MAX_TOPICS>|$MAXT|; s|<MAX_CONNS>|$MAXC|}" \
     onchato-relay.service | sudo tee /etc/systemd/system/onchato-relay.service >/dev/null
 grep -cE '^(ExecStart|Description)=.*<' /etc/systemd/system/onchato-relay.service   # must print 0: nothing left unfilled
+sudo install -D -m 644 ../infra/systemd/system.slice.d/onchato-relay.conf /etc/systemd/system/system.slice.d/onchato-relay.conf   # the unit's MemoryMin needs it
 sudo systemctl daemon-reload
 sudo systemctl enable --now onchato-relay
 sudo journalctl -u onchato-relay -n 25 --no-pager

@@ -57,6 +57,11 @@ Restart=always
 RestartSec=5
 Environment=NODE_ENV=production
 LimitNOFILE=65536
+# Kept in RAM. On a 1 GB node (bs2, 2027-01-01) the kernel swapped the mostly
+# idle relay out and its event loop waited 4-8 s on the disk. MemoryMin takes
+# effect only with the same reserve on system.slice:
+# infra/systemd/system.slice.d/onchato-relay.conf (bs-setup.sh installs both).
+MemoryMin=128M
 
 [Install]
 WantedBy=multi-user.target
