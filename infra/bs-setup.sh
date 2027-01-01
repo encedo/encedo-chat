@@ -5,7 +5,7 @@
 #   bs-setup.sh --dry-run --host bs4.onchato.com   # every question, every file, every command -- runs none
 #   bs-setup.sh --host bs4.onchato.com         # install
 #
-# Options: --host <name>        the node's public name; also its --pass, i.e. its PeerId (never change it)
+# Options: --host <name>        the node's public name (its PeerId comes from its own key file)
 #          --max-conns <n>      default from the node table, else from cores: 400 (1-2 vCPU, measured
 #                               2026-09-25), 800 on 4+ vCPU until its own load test
 #          --max-topics <n>     default: the node table, else 4 x --max-conns
@@ -14,9 +14,9 @@
 #          --skip-dns-check     do not require the A record to point at this machine
 #          --repo <dir>         clone location (default /opt/github/encedo-chat)
 #          --domain <d>         the network's domain (default onchato.com). Any other domain is
-#                               ANOTHER network: the node gets a random key of its own
-#                               (--key-file, not --pass), our node table is not used, the mesh is
+#                               ANOTHER network: our node table is not used, the mesh is
 #                               --peers/--siblings below or none, and geoblock is off unless asked
+#                               (every node, ours too, runs on a random key of its own: --key-file)
 #          --home <url>         where a browser opening the node's name is sent
 #                               (default https://onchato.com, else https://<domain>)
 #          --peers "<ma> ..."   another network's other nodes (their multiaddrs: /dns4/<node>/tcp/443/wss/
@@ -86,8 +86,8 @@ while [ $# -gt 0 ]; do
 done
 
 SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO=sudo
-# Our network or another one. Ours keeps everything as it was: --pass (the
-# PeerId is compiled into clients until 0.9), the node table, the geoblock.
+# Our network or another one. Ours has the node table and the geoblock. Both
+# run on a key file the relay makes at first start (ours since 2027-01-01).
 OURS=0; [ "$DOMAIN" = onchato.com ] && OURS=1
 [ -n "$HOME_URL" ] || { [ "$OURS" = 1 ] && HOME_URL=https://onchato.com || HOME_URL=https://$DOMAIN; }
 HOME_URL=${HOME_URL%/}
@@ -143,7 +143,7 @@ if [ -z "$HOST" ]; then
   short=${HOST%%.*}
 fi
 if [ "$OURS" = 1 ]; then
-  [[ "$HOST" =~ ^bs[0-9]+\.onchato\.com$ ]] || warn "$HOST does not look like bsN.onchato.com -- the name is also the PeerId seed"
+  [[ "$HOST" =~ ^bs[0-9]+\.onchato\.com$ ]] || warn "$HOST does not look like bsN.onchato.com -- the node table keys on bsN"
 else
   case "$HOST" in *."$DOMAIN"|"$DOMAIN") ;; *) warn "$HOST is not under $DOMAIN" ;; esac
 fi
@@ -183,7 +183,7 @@ render_unit() {
   # there is a mesh (a single node has no peers, and needs no IPv6).
   local mesh=""
   [ -n "$PEERS" ] && mesh="--peers $PEERS --v6-port 9002 --v6-host $V6 --siblings $SIBLINGS"
-  sed -E "/^(ExecStart|Description)=/{s|--pass <NODE>\.onchato\.com|--key-file $KEY_FILE|; s|--host <NODE>\.onchato\.com|--host $HOST|; s|--peers <PEERS> --v6-port 9002 --v6-host <V6> --siblings <SIBLINGS>|$mesh|; s|<NODE>|$short|g; s|<MAX_TOPICS>|$MAXT|; s|<MAX_CONNS>|$MAXC|; s|  +| |g}" "$TEMPLATE"
+  sed -E "/^(ExecStart|Description)=/{s|--host <NODE>\.onchato\.com|--host $HOST|; s|--peers <PEERS> --v6-port 9002 --v6-host <V6> --siblings <SIBLINGS>|$mesh|; s|<NODE>|$short|g; s|<MAX_TOPICS>|$MAXT|; s|<MAX_CONNS>|$MAXC|; s|  +| |g}" "$TEMPLATE"
 }
 # One flag (with its values) per line, sorted: comparable whatever the order.
 flags() {
@@ -213,6 +213,10 @@ if [ "$MODE" = check ]; then
   fi
   [ -z "$(ls /etc/systemd/system/onchato-relay.service.d 2>/dev/null)" ] && ok "no drop-in overriding the unit" \
     || warn "a drop-in overrides the unit: /etc/systemd/system/onchato-relay.service.d"
+  if $SUDO test -f "$KEY_FILE"; then
+    km=$($SUDO stat -c '%U %a' "$KEY_FILE")
+    [ "$km" = "www-data 600" ] && ok "key file $KEY_FILE (www-data, 600)" || warn "key file $KEY_FILE is '$km' (want www-data 600)"
+  else bad "no key file $KEY_FILE -- the relay makes one at start, so a missing file means it never ran with --key-file"; fi
 
   for u in onchato-relay onchato-stun redis-server; do
     systemctl is-active --quiet "$u" && ok "$u active" || bad "$u not active"
@@ -350,20 +354,7 @@ else
 fi
 run "(cd $REPO/relay && $SUDO npm ci --silent)"
 
-# The PeerId this name seeds -- what every client will carry. Printed now so
-# the operator can compare it with the log at step 5.
-if [ "$OURS" = 0 ]; then PID="<made at first start - read it from the journal>"; say "  PeerId: from its own key ($KEY_FILE), made when the relay first starts"
-elif [ -d "$REPO/relay/node_modules/@libp2p/crypto" ] || [ -d "$SRC_REPO/relay/node_modules/@libp2p/crypto" ]; then
-  d=$REPO/relay; [ -d "$d/node_modules/@libp2p/crypto" ] || d=$SRC_REPO/relay
-  PID=$(cd "$d" && node -e '
-    import("@libp2p/crypto/keys").then(async ({generateKeyPairFromSeed}) => {
-      const {peerIdFromPrivateKey} = await import("@libp2p/peer-id")
-      const {createHash} = await import("node:crypto")
-      const key = await generateKeyPairFromSeed("Ed25519", createHash("sha256").update(process.argv[1]).digest())
-      console.log(peerIdFromPrivateKey(key).toString())
-    })' "$HOST")
-  say "  PeerId of $HOST: $PID"
-else PID="<computed after npm ci>"; say "  PeerId: computed once the clone is installed"; fi
+say "  PeerId: from the node's own key ($KEY_FILE), made when the relay first starts (step 5)"
 
 # -- 4. Redis for the statistics (loopback, 64 MB, volatile-ttl) -----------------
 say "== 4. redis"
@@ -373,12 +364,22 @@ run "$SUDO systemctl enable -q --now redis-server && $SUDO systemctl restart red
 # -- 5. the relay: the template, filled ------------------------------------------
 say "== 5. relay"
 # The relay runs as www-data and makes its key on first start: a directory it owns.
-[ "$OURS" = 1 ] || run "$SUDO install -d -m 700 -o www-data -g www-data $(dirname "$KEY_FILE")"
+run "$SUDO install -d -m 700 -o www-data -g www-data $(dirname "$KEY_FILE")"
 unit=$(render_unit)
 printf '%s\n' "$unit" | grep -qE '^(ExecStart|Description)=.*<' && die "template left unfilled fields -- check the node table"
 printf '%s\n' "$unit" | put /etc/systemd/system/onchato-relay.service
 run "$SUDO systemctl daemon-reload"
 run "$SUDO systemctl enable -q --now onchato-relay"
+# The PeerId follows from the key the relay has just made: read it off the log.
+PID="<PeerId>"
+if [ "$MODE" != dry ]; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    p=$($SUDO journalctl -u onchato-relay -n 60 -o cat --no-pager 2>/dev/null | grep -oE 'PeerId: 12D3KooW[1-9A-HJ-NP-Za-km-z]+' | tail -1 | cut -d' ' -f2 || true)
+    [ -n "$p" ] && { PID=$p; break; }
+    sleep 2
+  done
+fi
+[ "$PID" = "<PeerId>" ] && say "  PeerId: not read yet -- journalctl -u onchato-relay -n 25 --no-pager | grep PeerId" || say "  PeerId: $PID"
 
 # -- 6. STUN -------------------------------------------------------------------------
 say "== 6. stun"
@@ -449,15 +450,16 @@ fi
 echo
 if [ "$OURS" = 0 ]; then
   say "== done on this machine. Next:"
-  say "1. Its PeerId: journalctl -u onchato-relay -n 25 --no-pager | grep PeerId"
-  say "   Its address for your network profile: /dns4/$HOST/tcp/443/wss/http-path/%2Frelay/p2p/<PeerId>"
+  say "1. Its PeerId: $PID -- copy $KEY_FILE off this machine now: it IS the node's identity"
+  say "   Its address for your network profile: /dns4/$HOST/tcp/443/wss/http-path/%2Frelay/p2p/$PID"
   say "2. Sign the profile with it (scripts/onchato-ops.mjs network sign, docs/OPERATOR.md)."
   say "3. bs-setup.sh --check --host $HOST --domain $DOMAIN here."
   exit 0
 fi
 say "== done on this machine. Next, NOT done by this script:"
-say "1. Check the relay log: the PeerId must be $PID"
-say "     journalctl -u onchato-relay -n 25 --no-pager"
+say "1. Copy the key off this machine NOW -- it IS the node's identity (PeerId $PID);"
+say "   lost means a new PeerId and a new node list release:"
+say "     scp root@$HOST:$KEY_FILE ~/keys/onchato-nodes/$short.node.key"
 say "2. On EACH existing node (all-to-all mesh, over 443), then restart it:"
 say "     sudo sed -i 's|--peers |--peers /dns4/$HOST/tcp/443/wss/http-path/%%2Frelay/p2p/$PID |; s|--siblings |--siblings $PID,|' /etc/systemd/system/onchato-relay.service"
 say "3. In the repo: add the row to relay/onchato-relay.service"
