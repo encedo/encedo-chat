@@ -188,11 +188,13 @@ content or identities. **Stated plainly:** until 2027-01-01 bs1-bs3 derived
 their key from their host name, so anyone could compute it; they now run on
 random keys (`--key-file`, `relay/nodekey.mjs`). The node list of 0.8.31
 carries the old PeerIds beside the new ones, so the switch cut no client off
-(`net/peerid-rotation-test.ts`) - and for as long as a client holds that list,
-the old, computable keys are still accepted: an attacker with a certificate
-for the host name can stand in for the node under its old PeerId. A client
-older than 0.8.31 checks no PeerId at all and rests on TLS alone. The release
-that drops the old entries closes the first; updating closes the second.
+(`net/peerid-rotation-test.ts`); 0.8.32 carries only the new ones. A client
+still on 0.8.31 accepts the old, computable keys - an attacker with a
+certificate for the host name can stand in for the node under its old PeerId -
+and a client older than 0.8.31 checks no PeerId at all and rests on TLS alone;
+updating closes both. A node list saved in Settings keeps whatever entries it
+held: it is never pruned, so an old entry kept there stays accepted until the
+list is replaced ("load the official list").
 
 ### D. The peer
 
