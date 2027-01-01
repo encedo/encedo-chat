@@ -17,13 +17,13 @@ This file is the background — what each piece is and why it is shaped this way
 
 ```bash
 npm ci
-npm run relay -- --port 9001 --pass bs1.onchato.com --host bs1.onchato.com
+npm run relay -- --port 9001 --key-file /var/lib/onchato/relay/node.key --host bs1.onchato.com
 ```
 
 Flags:
-- `--pass` — Ed25519 seed → the relay's **PeerId** (printed on startup). **Keep stable.**
+- `--pass` — Ed25519 seed (SHA-256 of the text) → the relay's **PeerId**. Anyone who knows the text can compute the key, so it is for local tests only (`--pass laptop`); every real node runs on `--key-file`.
 - `--allow-peers <file>` — a node of a network that admits devices by list (`policy.access: "allowlist"`, `allowlist.mjs`): only the PeerIds on the list (one per line, optional label, `#` comments) and the siblings get past the Noise handshake; the file is followed, a removed device is dropped at once. Never on our nodes.
-- `--key-file <path>` — instead of `--pass`: a random key of the node's own, made at first start (mode 600, never overwritten; `nodekey.mjs`). For every node that is not bs1-bs3 (the Docker image, another operator's network). The startup line reads `Key file: <path> -> PeerId: ...`.
+- `--key-file <path>` — instead of `--pass`: a random key of the node's own, made at first start (mode 600, never overwritten; `nodekey.mjs`). Every node runs on it: ours (bs1-bs3 since 2027-01-01, `/var/lib/onchato/relay/node.key`), the Docker image, another operator's network. The startup line reads `Key file: <path> -> PeerId: ...`.
 - `--port` — WS listen port (nginx proxies WSS → this).
 - `--host` — prints the production WSS multiaddr for clients.
 - `--peers <ma>…` — other relays to dial on startup (mesh).
@@ -47,17 +47,22 @@ The production unit (`onchato-relay.service`) sets more — `--siblings`,
 Environment: `DUMP=<dir>` — full JSONL trace of everything the relay observes,
 for debugging and audit; **never on production** (see Dump, bottom).
 
-## ⚠️ The pass IS the identity
+## ⚠️ The key file IS the identity
 
-`--pass bs1.onchato.com` seeds PeerId
-`12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp`. Clients carry that multiaddr
-**hardcoded**:
+bs1's `/var/lib/onchato/relay/node.key` gives PeerId
+`12D3KooWLr4b3cuTCXD4XmgFJrpXPp9dPrPdLMppXdtjF4nJoa2K`. Clients carry that multiaddr
+in their node list (`infra/nodes.json`, compiled in and refreshable by CID) and
+**check** it on connect (`impl/net/peerpin.ts`):
 
 ```
-/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWP6Sp…cDmp
+/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLr4b…Joa2K
 ```
 
-Change the pass → new PeerId → **every client breaks**. Keep it exactly `bs1.onchato.com`.
+Lose or replace the file → new PeerId → clients refuse the node until a node
+list naming the new one ships. A copy of each node's key is kept off the
+nodes, on the operator's machine. Until 2027-01-01 bs1-bs3 ran on `--pass
+<host name>`, a key anyone could compute; the node list of 0.8.31 carries both
+the old and the new PeerIds, so the switch cost no client a connection.
 
 ## Deploy (host build, like the web)
 
@@ -68,7 +73,7 @@ cd /opt/github/encedo-chat
 git pull
 cd relay && npm ci
 sudo systemctl restart onchato-relay
-sudo journalctl -u onchato-relay -f    # PeerId 12D3KooWP6Sp… + the topic budget line
+sudo journalctl -u onchato-relay -f    # PeerId (bs1: 12D3KooWLr4b…) + the topic budget line
 ```
 
 First-time systemd install:
@@ -82,7 +87,7 @@ The fill-in recipe is `DEPLOY.md` step 4; the gist:
 ../infra/bs-setup.sh --dry-run --host bsN.onchato.com   # shows the filled unit; without --dry-run it installs
 sudo systemctl daemon-reload
 sudo systemctl enable --now onchato-relay
-sudo journalctl -u onchato-relay -f      # confirm the PeerId on startup (bs1: 12D3KooWP6Sp…)
+sudo journalctl -u onchato-relay -f      # confirm the PeerId on startup (bs1: 12D3KooWLr4b…)
 ```
 
 Node 22 LTS (`DEPLOY.md` step 2; plain ESM). Runs as `www-data` by default — the clone dir must be readable
@@ -94,7 +99,7 @@ by it (`sudo chgrp -R www-data /opt/github/encedo-chat && sudo chmod -R g+rX` if
 running process's memory. Startup prints exactly four things worth reading:
 
 ```
-Pass: "bs1.onchato.com" -> PeerId: 12D3KooWP6Sp...cDmp   <- unchanged, or every client breaks
+Key file: /var/lib/onchato/relay/node.key -> PeerId: 12D3KooWLr4b...Joa2K   <- unchanged, or clients refuse the node
 [ok] Relay uruchomiony na porcie 9001 (127.0.0.1)
 Połączenia: limit 520                                    <- proves --max-connections took
 Tematy: limit 250 równoczesnych, eviction po 120s ciszy (sweep 30s)
@@ -116,34 +121,16 @@ absent. Confirm on disk (`git log`, `grep`) before concluding anything.
 
 ## Adding a node (bs4 and up)
 
-**A node's identity is knowable before the machine exists.** `--pass` is the
-Ed25519 seed, the convention is that the pass IS the hostname, so the PeerId —
-and therefore the multiaddr clients will carry — can be derived on a laptop:
-
-```js
-import { generateKeyPairFromSeed } from '@libp2p/crypto/keys'
-import { peerIdFromPrivateKey } from '@libp2p/peer-id'
-import { createHash } from 'node:crypto'
-const key = await generateKeyPairFromSeed('Ed25519', createHash('sha256').update('bs4.onchato.com').digest())
-console.log(peerIdFromPrivateKey(key).toString())
-```
-
-Verified against the three live nodes: it reproduces `12D3KooWP6Sp…cDmp` for
-bs1, `12D3KooWJJJt…1NT1y` for bs2 and `12D3KooWLcDz…vSt5` for bs3 — the last
-one was derived here before bs3 existed and its log printed exactly that id
-when it came up (2026-09-03, DigitalOcean AMS3, `DEPLOY.md` followed to the
-letter). So the next one is not a guess either.
+**A node's identity exists only once the node does.** The relay makes its key
+at first start (`--key-file`), so the PeerId — and the multiaddr clients will
+carry — is read off the node's log, not derived in advance (a name-derived key
+was the rule until 2027-01-01, and anyone could compute it). Copy the key file
+off the node the moment it exists.
 
 **bs3.onchato.com — live since 2026-09-03**, in `infra/nodes.json`:
 
 ```
-/dns4/bs3.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5
-```
-
-**bs4.onchato.com, precomputed:**
-
-```
-/dns4/bs4.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWNanmFHKtW2BB4r58VUJ6er1w3r2mB8gEbnnqaha8CGKo
+/dns4/bs3.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWQeM2GkNf4XTm4ZTSjDxTCcJQHcrmmuNVDh7fJqHN8G4v
 ```
 
 Order of work, and the order matters — the commands are in [`DEPLOY.md`](DEPLOY.md):
@@ -151,10 +138,11 @@ Order of work, and the order matters — the commands are in [`DEPLOY.md`](DEPLO
 1. VM, DNS (an explicit `A` record — the `*.onchato.com` wildcard points at
    bs1, so an unpublished name *resolves* and answers with the wrong
    certificate), certificate, nginx from the template `infra/nginx/relay-node.conf`.
-2. `--pass bs4.onchato.com`, systemd unit, then check the startup lines the way
-   "Did it actually take?" above says — **the PeerId in the log must equal the
-   one derived here.** If it does not, the pass is wrong and every client that
-   ever caches this address will fail against it.
+2. The systemd unit (`--key-file`), then check the startup lines the way
+   "Did it actually take?" above says. **Write down the PeerId the log prints
+   and copy the key file off the node** — it is the identity every client will
+   carry. A restart must print the same PeerId; a different one means the key
+   file is being recreated.
 3. `--peers` on **the new node only**, pointing at bs1, bs2 and bs3 over their
    public WSS addresses (one address per peer). The link is bidirectional and
    the new node re-dials every 10 s, so the existing nodes need neither a flag

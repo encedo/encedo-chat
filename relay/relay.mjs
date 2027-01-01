@@ -5,8 +5,8 @@
  * forwards encrypted GossipSub frames and grants circuit-relay reservations —
  * it never sees plaintext or keys. Both v5 and v6 clients use it unchanged.
  *
- *   node relay.mjs --pass <secret> --port 9001 [--host bs1.onchato.com] [--peers <ma>...]
- *   node relay.mjs --key-file /data/node.key ...   (a random key of its own; any node but bs1-bs3)
+ *   node relay.mjs --key-file /var/lib/onchato/relay/node.key --port 9001 [--host bs1.onchato.com] [--peers <ma>...]
+ *   node relay.mjs --pass <text> ...               (key = SHA-256 of the text: local tests only)
  *   node relay.mjs ... --allow-peers <file>       (only listed PeerIds and the siblings get in: allowlist.mjs)
  *                  [--max-topics 250] [--idle-ttl 120]
  *                  [--stats 15] [--stats-json <path>] [--quiet-msgs]
@@ -31,9 +31,10 @@
  *   DUMP=<dir> node relay.mjs ...   — debug/audit: every observable action to JSONL
  *                                  (dump.mjs). NEVER on production.
  *
- * WARNING: --pass is the Ed25519 seed -> the relay's PeerId. Production MUST keep
- *    --pass bs1.onchato.com so the PeerId stays 12D3KooWP6Sp...cDmp — clients
- *    carry that multiaddr hardcoded; change the pass and every client breaks.
+ * WARNING: the key file IS the relay's PeerId, which clients carry in their node
+ *    list and check on connect. Never replace it on a published node (bs1:
+ *    12D3KooWLr4b...Joa2K); a copy of each node's key is kept off the nodes.
+ *    --pass derives the key from a text anyone can guess: local tests only.
  */
 
 import { createLibp2p } from 'libp2p'
@@ -80,8 +81,8 @@ const getPeers = () => {
 }
 
 const PASS  = get('--pass', 'default-relay-pass')
-// A random key of the node's own (nodekey.mjs), for every node that is not one
-// of bs1-bs3. Wins over --pass.
+// A random key of the node's own (nodekey.mjs), for every real node (bs1-bs3
+// since 2027-01-01). Wins over --pass.
 const KEY_FILE = get('--key-file', null)
 const PORT  = parseInt(get('--port', '9001'))
 // The address PORT listens on. Only nginx reaches it, over loopback, so that is

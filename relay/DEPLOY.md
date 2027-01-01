@@ -15,10 +15,10 @@ Background — what each piece is and why it is shaped this way — lives in
 Scaling guidelines). A public IPv4 address. IPv6 is optional. SSH as a user
 with `sudo`, or as root — the boxes below use `sudo` and work for both.
 
-**The name.** Nodes are `bsN.onchato.com`. The name is more than a label: by
-convention it is also the relay's `--pass`, and the pass seeds the node's
-PeerId, which every client will carry in its node list. Decide the name now
-and never change it afterwards.
+**The name.** Nodes are `bsN.onchato.com`. The name is what the node table,
+the statistics and the certificate go by; the node's identity is not the name
+but the key file the relay makes at its first start (step 4). Decide the name
+now and never change it afterwards.
 
 **DNS — an explicit A record, not the wildcard.** `*.onchato.com` is a wildcard
 CNAME to `onchato.com` (bs1's box). A name you have not published therefore
@@ -31,24 +31,13 @@ listens on both). Wait until it resolves from the outside:
 dig +short A bs4.onchato.com        # → the VM's address, and NOT 38.109.11.30 (bs1)
 ```
 
-**The PeerId, computed before the node exists.** On a laptop with this repo:
-
-```bash
-cd encedo-chat/relay && npm ci
-node -e '
-  import("@libp2p/crypto/keys").then(async ({generateKeyPairFromSeed}) => {
-    const {peerIdFromPrivateKey} = await import("@libp2p/peer-id")
-    const {createHash} = await import("node:crypto")
-    const key = await generateKeyPairFromSeed("Ed25519", createHash("sha256").update(process.argv[1]).digest())
-    console.log(peerIdFromPrivateKey(key).toString())
-  })' bs4.onchato.com
-```
-
-For **bs4.onchato.com** this prints `12D3KooWNanmFHKtW2BB4r58VUJ6er1w3r2mB8gEbnnqaha8CGKo`.
-(The same one-liner named bs3's id before bs3 existed, and bs3's log printed
-exactly that id when it came up on 2026-09-03 — the method is proven.)
-Write yours down — step 4 checks the running node against it, and the address
-you will publish in step 9 is:
+**The PeerId comes into being with the node.** Every node, ours included
+(bs1-bs3 since 2027-01-01), runs on `--key-file`: at its first start the relay
+makes 32 random bytes in `/var/lib/onchato/relay/node.key` and the PeerId
+follows from them. Step 4 prints it; write it down then, and copy the key off
+the machine the same minute — lost, it means a new PeerId and a new node list
+release. (Until 2027-01-01 the PeerId was derived from the name, so anyone
+could compute the node's key.) The address you will publish in step 9 is:
 
 ```
 /dns4/<host>/tcp/443/wss/http-path/%2Frelay/p2p/<PeerId>
@@ -150,9 +139,10 @@ clients, writes no statistics). For a new node:
 ```bash
 cd /opt/github/encedo-chat/relay
 V6=$(ip -6 addr show scope global | awk '/inet6/{print $2}' | cut -d/ -f1 | head -1)
-PEERS="/dns4/bs1.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp /dns4/bs2.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y /dns4/bs3.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5"
-SIBLINGS="12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp,12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y,12D3KooWLcDzqtSAetckwdzzqYbLTsN6wHFx8T4uKr5Yn1GUvSt5"
+PEERS="/dns4/bs1.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWLr4b3cuTCXD4XmgFJrpXPp9dPrPdLMppXdtjF4nJoa2K /dns4/bs2.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWPgf4ydq2BJzzjxNRRUtobotHZrfmq4pjqqoDT9tKforE /dns4/bs3.onchato.com/tcp/443/wss/http-path/%%2Frelay/p2p/12D3KooWQeM2GkNf4XTm4ZTSjDxTCcJQHcrmmuNVDh7fJqHN8G4v"
+SIBLINGS="12D3KooWLr4b3cuTCXD4XmgFJrpXPp9dPrPdLMppXdtjF4nJoa2K,12D3KooWPgf4ydq2BJzzjxNRRUtobotHZrfmq4pjqqoDT9tKforE,12D3KooWQeM2GkNf4XTm4ZTSjDxTCcJQHcrmmuNVDh7fJqHN8G4v"
 NODE=${HOST%%.*}; MAXC=400; MAXT=1600          # 1-2 vCPU, measured 2026-09-25; 4+ vCPU: 800 / 3200 until tested
+sudo install -d -m 700 -o www-data -g www-data /var/lib/onchato/relay   # the relay makes its key here at first start
 # (or simply: infra/bs-setup.sh, which does steps 1-6, 4b-4d and the geoblock from the same
 #  template, and prints what step 8 needs on the EXISTING nodes)
 sed -E "/^(ExecStart|Description)=/{s|<NODE>|$NODE|g; s|<V6>|$V6|; s|<PEERS>|$PEERS|; s|<SIBLINGS>|$SIBLINGS|; s|<MAX_TOPICS>|$MAXT|; s|<MAX_CONNS>|$MAXC|}" \
@@ -170,7 +160,7 @@ else (a shell, `nodes.json`, a browser) it is `%2F`.
 **Read the log before going on.** Six lines matter:
 
 ```
-Pass: "bs4.onchato.com" -> PeerId: 12D3KooWNanm...CGKo   <- MUST equal the PeerId from step 0
+Key file: /var/lib/onchato/relay/node.key (new) -> PeerId: 12D3KooW...   <- write it down: steps 7-9 use it
   [ok] /dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frel...      <- mesh to bs1 is up
   [ok] /dns4/bs2.onchato.com/tcp/443/wss/http-path/%2Frel...      <- mesh to bs2 is up
   [ok] /dns4/bs3.onchato.com/tcp/443/wss/http-path/%2Frel...      <- mesh to bs3 is up
@@ -178,9 +168,12 @@ Pass: "bs4.onchato.com" -> PeerId: 12D3KooWNanm...CGKo   <- MUST equal the PeerI
 Tematy: limit 1600 równoczesnych, eviction po 120s ciszy (sweep 30s)
 ```
 
-A different PeerId means the pass is wrong; fix the unit now, because an
-address published with the wrong id fails for every client that ever caches
-it. A `[fail] ... ponawiam` line is retried every 10 s (see Troubleshooting if it
+`(new)` appears at the first start only; every later start reads the same
+file and prints the same PeerId. Copy the key off the machine now, from the
+operator's machine: `scp root@$HOST:/var/lib/onchato/relay/node.key
+~/keys/onchato-nodes/<node>.node.key`. A PeerId that changes between restarts
+means the file is being recreated — fix it before the address is published,
+because an address with the wrong id is refused by every client. A `[fail] ... ponawiam` line is retried every 10 s (see Troubleshooting if it
 never turns into `[ok]`). Nothing reaches the node from outside yet — that is
 the next two steps.
 
@@ -335,7 +328,7 @@ the repo checkout on the laptop:
 ```bash
 cd encedo-chat/relay
 node relay.mjs --port 9379 --pass laptop \
-  --peers /dns4/$HOST/tcp/443/wss/http-path/%2Frelay/p2p/<PeerId from step 0>
+  --peers /dns4/$HOST/tcp/443/wss/http-path/%2Frelay/p2p/<PeerId from step 4>
 # expect:  [ok] /dns4/bs4.onchato.com/tcp/443/wss/http-path/%2Frelay...   then Ctrl+C
 ```
 
@@ -347,7 +340,7 @@ through `tail`):
 
 ```bash
 cd encedo-chat/impl
-RELAY_A=/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp \
+RELAY_A=/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLr4b3cuTCXD4XmgFJrpXPp9dPrPdLMppXdtjF4nJoa2K \
 RELAY_B=/dns4/$HOST/tcp/443/wss/http-path/%2Frelay/p2p/<PeerId> \
 npm run browser-test > browser-test.log 2>&1; tail -3 browser-test.log
 ```
@@ -384,7 +377,7 @@ make libp2p treat the second as a duplicate dial and log noise every 10 s.
 it answers costs every fresh client a failed dial at start-up. Only after
 step 7 is green:
 
-1. Append `{ "name": "<host>", "addr": "<the multiaddr from step 0>" }` to
+1. Append `{ "name": "<host>", "addr": "<the multiaddr with the PeerId from step 4>" }` to
    `infra/nodes.json` and bump its `updated` date. Then `cd impl && npm test`:
    `test/nodelist.test.ts` parses the real file and rejects a copy-paste slip
    (an address that is another node's, two entries with one id) — CI runs the
@@ -459,8 +452,8 @@ not to keep. On/off/reading: [`README.md` → Dump](README.md#dump-debug--audit-
 
 **Roll back:** `sudo git -C /opt/github/encedo-chat checkout v0.5.39 && cd
 /opt/github/encedo-chat/relay && sudo npm ci && sudo systemctl restart
-onchato-relay`. The PeerId comes from the pass, not the code, so a rollback is
-invisible to clients.
+onchato-relay`. The PeerId comes from the key file, not the code, so a
+rollback is invisible to clients.
 
 **Decommission:** remove the node from `infra/nodes.json` and ship a build
 *first*, keep the node up until that build has been out for a while, then
@@ -478,8 +471,8 @@ trying it — the failover survives that, but it costs them a dial each start.
 | `certbot renew --dry-run` prints nothing for minutes, looks hung | not hung: without a terminal on stdin (`ssh host 'cmd'`, a script) certbot sleeps a random 0–8 min first (`Non-interactive renewal: random delay` in `/var/log/letsencrypt/letsencrypt.log`). Wait, or add `--no-random-sleep-on-renew`. A second `certbot` started meanwhile says `Another instance of Certbot is already running` |
 | `/health` answers, the `101` check gives `502` | the relay is not listening on 9001: `systemctl status onchato-relay`, `ss -ltnp \| grep 9001` |
 | `/health` answers with bs1's certificate or `bs1 ok` | you are talking to bs1 — the wildcard CNAME; see the first row |
-| log: PeerId differs from step 0 | `--pass` differs from the hostname you computed for — compare `systemctl cat onchato-relay` letter by letter |
-| log: `[fail] /dns4/bs1... (...) — ponawiam` forever | the VM cannot reach that node on 443 (`curl -s https://bs1.onchato.com/health`), or the PeerId in the address is not the one that node runs (`journalctl` on *that* node prints it). A wrong id looks like a broken network: libp2p refuses the connection after the handshake |
+| log: the PeerId changes between restarts, `(new)` every time | the key file does not survive: `--key-file` points somewhere else than the directory step 4 made, or www-data cannot keep it — `ls -la /var/lib/onchato/relay`, `systemctl cat onchato-relay` |
+| log: `[fail] /dns4/bs1... (...) — ponawiam` forever | the VM cannot reach that node on 443 (`curl -s https://bs1.onchato.com/health`), or that node is down. A wrong PeerId in the address does NOT show here: libp2p 2.2 connects anyway (seen on 2027-01-01, the day the keys changed) and the neighbour is then missing from `--siblings`, so it is served as a client — `conns_mesh` on `127.0.0.1:9003/metrics` lower than the number of other nodes |
 | `EACCES` in the log, service restarting | `www-data` cannot read the clone — `sudo chmod -R o+rX /opt/github/encedo-chat` |
 | `EADDRINUSE :9001` | a previous relay process still holds the port — `ss -ltnp \| grep 9001`, kill it, restart the unit |
 | clients connect but rooms never form | the topic budget, not the network — README → Tunables and "The relay can be healthy and still ignore you" in the root `CLAUDE.md` |

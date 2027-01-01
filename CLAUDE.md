@@ -51,8 +51,10 @@ names its lines.
   linked natively into the Tauri shells (below).
 - `relay/` — the relay node (libp2p GossipSub + circuit-relay-v2 + the light
   pick/push protocol), self-contained: pull → `npm ci` → systemd
-  `onchato-relay`. `--pass bs1.onchato.com` seeds the fixed PeerId
-  (`12D3KooWP6Sp…cDmp`) — never change it or every client breaks. `DUMP=<dir>`
+  `onchato-relay`. Every node runs on `--key-file
+  /var/lib/onchato/relay/node.key` (bs1-bs3 since 2027-01-01): the file IS the
+  PeerId clients carry and check (bs1 `12D3KooWLr4b…Joa2K`) — never replace it,
+  a copy of each lives off the nodes. `--pass` is for local tests. `DUMP=<dir>`
   traces every observable action to JSONL — **never on production**
   (`relay/README.md` § Dump). A new node from a clean Ubuntu is
   `infra/bs-setup.sh` / `relay/DEPLOY.md`.
@@ -744,8 +746,8 @@ sudo systemctl restart onchato-relay
 journalctl -u onchato-relay -n 12 --no-pager
 ```
 
-Among the startup lines, four prove the config: the PeerId (**must** stay
-`12D3KooWP6Sp…cDmp`), the port, `Tematy: limit …` and `Połączenia:` (proves
+Among the startup lines, four prove the config: the PeerId (`Key file: … ->
+PeerId:`, **must** stay `12D3KooWLr4b…Joa2K` on bs1), the port, `Tematy: limit …` and `Połączenia:` (proves
 `--max-connections`). If the log looks
 like the previous build: `git log --oneline -1`, `grep -c "max-topics"
 relay/relay.mjs`, `systemctl show onchato-relay -p ExecMainStartTimestamp`,

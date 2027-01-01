@@ -1,11 +1,11 @@
 /**
  * nodekey.mjs - a node's own random key, kept in a file.
  *
- * Our bs1-bs3 derive their key from `--pass` (SHA-256 of the host name), so
- * anyone can compute it; that stays until 0.9 (the PeerIds are compiled into
- * clients). Every other node - the Docker image, another operator's network -
- * gets `--key-file`: 32 random bytes made at first start, mode 0600, never
- * overwritten, the PeerId following from them.
+ * Every real node runs on `--key-file`: 32 random bytes made at first start,
+ * mode 0600, never overwritten, the PeerId following from them - our bs1-bs3
+ * (since 2027-01-01; before that `--pass`, SHA-256 of the host name, which
+ * anyone could compute), the Docker image, another operator's network.
+ * `--pass` is left for local tests.
  *
  *   file = an optional comment line, then the 32-byte Ed25519 seed in base64
  */
