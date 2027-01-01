@@ -150,7 +150,7 @@ const NO_PASSKEY = process.env.NO_PASSKEY === '1'
 // The dead node is a well-formed multiaddr at 127.0.0.1:1 (connection refused,
 // fast) — the sweep skips it and dials the next.
 const FAILOVER = process.env.FAILOVER === '1'
-const BS1 = '/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWP6SpQxgcUDdAU1CdY3dcvSrkxHPki7FRtMLLYiGxcDmp'
+const BS1 = '/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLr4b3cuTCXD4XmgFJrpXPp9dPrPdLMppXdtjF4nJoa2K'
 const DEAD_RELAY = '/ip4/127.0.0.1/tcp/1/ws/p2p/12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
