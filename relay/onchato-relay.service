@@ -70,11 +70,5 @@ WantedBy=multi-user.target
 # bs2   12D3KooWPgf4ydq2BJzzjxNRRUtobotHZrfmq4pjqqoDT9tKforE     2a01:7e0:0:164::16c                                          1 GB  1600  400
 # bs3   12D3KooWQeM2GkNf4XTm4ZTSjDxTCcJQHcrmmuNVDh7fJqHN8G4v     2a03:b0c0:2:f0:0:1:ed56:d001                                 1 GB  1600  400
 #
-# The live nodes ALSO carry their neighbours' pre-2027 PeerIds in --siblings
-# (bs1 ...GxcDmp, bs2 ...K161NT1y, bs3 ...GUvSt5), left from the switch: while
-# one node had moved and the others had not, they kept a neighbour from being
-# taken for a client. They go with the release that drops the old PeerIds from
-# infra/nodes.json; until then bs-setup.sh --check reports that one difference.
-#
 # bs1 runs LimitNOFILE=524288: it also hosts the web, the IPFS store and the
 # feedback sink. The relay alone does not need more than 65536.
