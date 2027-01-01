@@ -151,7 +151,7 @@ const NO_PASSKEY = process.env.NO_PASSKEY === '1'
 // fast) — the sweep skips it and dials the next.
 const FAILOVER = process.env.FAILOVER === '1'
 const BS1 = '/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLr4b3cuTCXD4XmgFJrpXPp9dPrPdLMppXdtjF4nJoa2K'
-const DEAD_RELAY = '/ip4/127.0.0.1/tcp/1/ws/p2p/12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y'
+const DEAD_RELAY = '/ip4/127.0.0.1/tcp/1/ws/p2p/12D3KooWPgf4ydq2BJzzjxNRRUtobotHZrfmq4pjqqoDT9tKforE'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -830,8 +830,8 @@ async function main() {
       await A.resize(460, 760)
       await A.waitFor('login form', `return !!document.getElementById('go-soft')`)
       await A.eval(`localStorage.setItem('ec-nodes', JSON.stringify([
-        {name:'bs1.onchato.com', addr:'/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWP6SpQxgc...', enabled:true},
-        {name:'bs2.onchato.com', addr:'/dns4/bs2.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWJJJtAk9m6yTUdKwqUYpxcyWLZTVNgyrpZheyK161NT1y', enabled:true},
+        {name:'bs1.onchato.com', addr:'/dns4/bs1.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWLr4b3cuT...', enabled:true},
+        {name:'bs2.onchato.com', addr:'/dns4/bs2.onchato.com/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWPgf4ydq2BJzzjxNRRUtobotHZrfmq4pjqqoDT9tKforE', enabled:true},
         {name:'vm-prywatna', addr:'/dns4/vm.local/tcp/443/wss/http-path/%2Frelay/p2p/12D3KooWXyZ789...', enabled:false}
       ])); return 1`)
       await A.reload(A_URL)
